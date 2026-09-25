@@ -1,0 +1,14 @@
+{
+  "stepLen": 7.0,
+  "lift": 26.0,
+  "roll": 6.0,
+  "standPitch": -7.0,
+  "standKnee": 0.0,
+  "tPhase": 0.28,
+  "swingSign": [
+    -1,
+    1,
+    1,
+    1
+  ]
+}

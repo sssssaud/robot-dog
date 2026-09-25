@@ -1,0 +1,174 @@
+# Pavlov Mini — status & roadmap
+Updated 2026-09-18 (the old "demo 15 Sept" countdown here was stale — confirm the new date)
+
+## Control stack (confirmed on hardware)
+Pi 4 → PCA9685 @0x40 (12 servos) + BNO055 @0x28. **Not** the Arduino Mega.
+Run everything with `~/robodog/.venv/bin/python` (uv is not on the SSH PATH).
+
+Channels, from `calibration.json`:
+
+| ch | 0 1 2 | 3 4 5 | 6 7 8 | 9 10 11 |
+|---|---|---|---|---|
+| leg | FL | FR | BL | BR |
+| role | HIP(roll) UPP(pitch) LOW(knee) | same | same | same |
+| invert | false | **true** | false | **true** |
+
+## Done
+- **2026-09-22 — gait self-check passes for the first time (FAILURES: 0), on both laptop and Pi.**
+
+  **Root cause of "the gait cannot move":** in `calibration.json`, **11 of 12 channels had `center` sitting
+  exactly ON a limit** (ch0 130 in 0..130, ch1 128 in 0..128, ch9 90 in 0..90, …). Only **ch3** had room on
+  both sides — 82 in 0..150 — and ch3 is the one channel Saud physically re-measured. So the original sweep
+  only ever captured **one direction** per joint; the other limit was never measured and got written as the
+  standing value itself. The gait's ± offsets then clamped to zero on one side.
+
+  `center` is the **STANDING** pose, not a park pose. The earlier "legs splayed flat" photos were of an
+  **unpowered** dog. Powered at `center`, it stands on its own feet.
+
+  **Fix (no horn re-seat needed):**
+  - 9 channels widened by exactly what the gait demands, 6–10°: ch0 max 130→136, ch1 128→138, ch2 62→68,
+    ch4 min 48→38, ch6 min 21→15, ch8 max 79→85, ch9 90→96, ch10 132→142, ch11 133→139.
+  - **ch5 / ch7 would have needed to go past 180**, which no file edit can create. Instead their *standing*
+    was moved off the wall: **ch5 178→172, ch7 180→170**. Each gains the 6°/10° it needed upward and keeps
+    153°/69° downward. This replaced the planned horn re-seat.
+  - `gait.json` created: `stepLen 10, lift 18, roll 6, standKnee 6, tPhase 0.22`. The old defaults
+    (18/28/10/10) demand more travel than the real joints have.
+
+  **`pi/gait.py` changes:** per-channel `NEUTRAL` loaded from `stance.json` (was hardcoded 90 in 7 places),
+  per-channel `LIMIT` from `calibration.json` (was a blanket 20–160), `dog.setup(center=False)` (the default
+  `center=True` calls `center_all()` and drives all 12 to 90 — its own docstring warns it "will scramble it"),
+  and `dog.sync_from_hardware()` before walking.
+
+  **Why the sync matters:** `move_to_pose` interpolates from `current_angle`, which initialises to `[90]*12`.
+  Without the sync the first frame throws the dog at 90. `sync_from_hardware()` recovers the true angles from
+  the PCA9685 duty registers. **It returns `None` for any channel whose duty is 0**, so calling `relax()`
+  first destroys exactly the information the sync needs — relax-then-hand-place does not work.
+
+  **`pi/calibrate.py`:** new per-channel **`loose`** button — `kit.servo[ch].angle = None` (pulse off, shaft
+  free to turn by hand) plus `LAST[ch] = None`, because after a hand-turn the commanded angle is a lie and
+  the MG995 cannot report its shaft position. Finding a stop by hand beats driving into it; a stop is a stall.
+
+  Verified: `gait.py --dry` → FAILURES 0, `max_feet_up=1` (only one foot off the ground at a time — statically
+  stable), all four hips advance to `[138, 58, 180, 142]` before body-pull. `calibration.json` validated: 12
+  servos, every one `min ≤ center ≤ max`, all within 0..180.
+
+  All pre-existing json backed up to `json-backup-0922-1141/` (laptop) and `json-backup-0922-0711/` (Pi).
+
+  **PENDING — the first physical walk has NOT happened yet.** Dog to be suspended from a rope, feet off the
+  ground, before `gait.py --steps 1`.
+
+  **CAVEAT after any power cycle:** the PCA9685 resets to duty 0, so `sync_from_hardware()` will report
+  `0/12` and `current_angle` stays `[90]*12`. The first commanded frame then goes to ~90 (clamped by the lock
+  limits: ch2→68, ch7→101, ch8→85) before easing to stance. That is **only safe with the dog unloaded** —
+  suspended or on a box. `0/12` after a reboot is expected, not a fault.
+
+- **Gait** — `pi/gait.py`, static crawl (FL→BR→FR→BL), 17 frames/step. 6 invariants × 4 directions pass. Wired into `main.py`, `web_ui.py` and the web UI as `walk / back / turnl / turnr`. The old "walk" button was a static pose; that lie is gone.
+- **Safe console** — `pi/console.py`. You run it, you stop it. Startup centering is monkeypatched to a no-op so it never scrambles leg positions again. Reads real angles back off the PCA9685 registers instead of assuming 90. Ctrl+C stops mid-move and holds.
+- **3D digital twin** — `pi/templates/twin.html` at `http://robodawg.local:8000/twin`. Drag a leg → the real servo moves. Verified end-to-end in a browser against the Pi.
+- **relax** — new in `main.py` + `web_ui.py` + twin: cuts PWM on all 12 channels so the servos go limp instead of fighting you.
+- **Geometry, measured off the STLs** (not guessed): roll axis X at Y=±53.5, Z=0.6 · pitch pivot X=±91.8, Z=0.5 · knee at pitch_x−70.6, Z=−70.3 · femur 100.0 · tibia 107.2 · foot rest 151.5 below the hip. Back legs are **not** mirrored front-to-back.
+- **All 12 servos homed** (15 Sept) — driven one at a time with a bus check after each, including ch8. The V+ servo rail is live and the old "PCA9685 accepts commands but nothing moves" blocker is disproven: the rail was never dead, it was browning out under load.
+- **`pi/loadtest.py`** — the go/no-go power test. Homes all 12, then holds the pose while watching PCA9685 `PRE_SCALE` (`0xFE`): `0x79` = configured at 50 Hz, `0x1E` = the chip lost power, i.e. a brownout and not a wiring fault. Any dropout or reset fails the whole run. `--skip 8` excludes a channel (how ch8 was isolated), `--selfcheck` proves the verdict logic with no hardware attached.
+- **Calibration target, read off `gait.py` rather than guessed.** Stance = hip **90** / thigh **90** / knee **100** (`standKnee` 10). Travel the crawl actually demands: hip **80–100** (±`roll` 10), thigh **72–108** (±`stepLen` 18), knee **72–100** (`lift` 28). A joint that cannot reach its end of that range hits a hard stop, stalls, and browns out the rail — which is exactly ch8.
+
+## Blockers
+0. **RESOLVED 2026-09-20 — servo rail rebuilt on a 10 A buck.** Root cause found and fixed the same day: the
+   servo rail was fed by an **LM2596, a 3 A part**.
+
+   **What was actually built** (differs from the bench-PSU plan below, which was never bought): a 12 V / 4 A
+   four-channel supply with all four 1 A positives joined and all four negatives joined (negatives are already a
+   common internal rail — confirmed by continuity beep; the per-channel fuses sit on the positive side, so using
+   one channel alone would have capped the whole rig at 1 A), feeding an **XL4016-class 10 A / 300 W buck** set
+   to **6.3 V** into the PCA9685 V+ terminal. The Pi runs off its own wall charger, *not* the servo rail, so a
+   servo stall now sags only the servo rail and the web UI stays up. PCA9685 **VCC goes to Pi pin 1 (3.3 V), not
+   5 V** — the board's SDA/SCL pull-ups tie to VCC and the Pi's GPIO is not 5 V tolerant. Ground bonds itself:
+   the V+ terminal ground and the header ground are the same net. 6.3 V rather than 6.0 V is deliberate — inside
+   the MG995's 4.8-7.2 V window, and a buck sags under load. Watch for PWM jitter from the 3.3 V logic amplitude;
+   MG995 usually accepts it.
+
+   *Original analysis, kept because the arithmetic is what settled it:*
+   Twelve MG995 draw 5-8 A moving and 20 A+ stalled, so the supply is short by 3-4x — not marginal, wrong by a
+   factor. The observed behaviour matches exactly: fine at idle (12 idle servos pull ~0.1 A, which an LM2596 can
+   hold) and collapsing the moment several channels drove, which is when web control dropped and the Pi died,
+   twice. **Fix is to delete the buck, not upgrade it:** bench PSU at 6.0 V straight into the PCA9685 servo
+   terminal, Pi on its own 5 V wall adapter, PSU negative bonded to Pi/PCA9685 ground. The Pi's buck is an LM2596
+   too and is also under-rated, so both come out. (**The Pi is a Pi 4, not a Pi 5** — confirmed 2026-09-20 from
+   four independent sources: `Cortex-A72`, `brcm,bcm2711`, factory OTP `30:00c03115`, 3.7 GiB RAM. So 3 A is
+   enough, not 5 A.) Shopping list: 0-30 V / 0-20 A adjustable
+   CC+CV bench supply, and a 5 V/5 A USB-C adapter. Set the PSU current limit to ~8 A during calibration so a
+   jammed joint sags the rail instead of cooking a servo - the protection this build has never had.
+0. **`estop.cut_pwm()` was lying. FIXED 2026-09-18.** It returned `None` — its success value — whenever no exception was raised, which is *not* the same as "PWM is off". Measured on hardware: `cut_pwm returned: None` while all twelve channels were still pulsing. **A servo (ch3 FR_HIP) stalled and overheated on the strength of that false report.** It now latches the chip's own full-OFF bit (`OFF_H` bit 4) over raw `smbus2` and **reads back to confirm**, returning the list of channels still driven if any. Verified on the Pi: happy path returns `None` with an independent register read showing nothing driven, and a negative test against an empty address returns `bus error (...)` instead of silently passing. `estop.py.bak.before-cutpwm-fix` is the old copy.
+1. **ch4 (FR_UPP) and ch5 (FR_LOW) were both seized — motors jammed. Both replaced 2026-09-20.** Two adjacent joints on the *same* leg jamming is not coincidence: the leg was almost certainly driven into a mechanical bind and the servos stalled against it. That is precisely the coupled hip/knee collision Phase 2 exists to map, so Phase 2 is now a prerequisite for driving that leg again, not a nicety. **New horns mean a new mechanical zero on ch4/ch5** (one spline tooth is ~1.4 deg), so any range captured for that leg is only valid for the current horn seating — re-capture if a horn is ever pulled. ch3 (FR_HIP) was not replaced, so its Phase 1 data still stands. The heat was the failing motor's own current draw, not a stall commanded by our code, so it does not indict the limits or the drive path. The lead insulation went soft, so **replace the wire too if it is deformed** — a melted lead can short 6 V across the buck. *Likely one cause, two symptoms:* web control dropped at the same moment, which a shorting winding explains — it sags the servo rail and browns out the PCA9685/Pi. Unproven (that boot's log is gone), but the next occurrence is now recordable: the server logs to `~/robodog/calib.log`, which survives reboot, and `vcgencmd get_throttled` shows whether the Pi rail sagged. **Rule learned the hard way: on any emergency, cut Pi power first — not `estop.py`, not SSH.** Software stop depends on the software still working, which is exactly what is in doubt. Also **ch3 (FR_HIP) overheated 2026-09-17** while stalled. Not yet assessed. Before it is driven again: with power off, turn the horn by hand — smooth with slight resistance means the nylon survived; grinding or free spin means the gears are stripped. This is the same failure mode that cost the dog its servos before.
+2. **RESOLVED 2026-09-17 — servo power rebuilt, the dead pack is out of the loop.** Two bucks now run off the battery: one into the PCA9685 screw terminal for the servos, one at **5.02 V** into the Pi through a **USB-C plug** — not the GPIO 5 V pin, which bypasses every protection the Pi has. Evidence the fix is real rather than hopeful:
+
+       vcgencmd get_throttled  ->  0x0                             (no under-voltage since boot)
+       GET /health             ->  {"mock":false,"bus_live":true}
+
+   `bus_live: true` is the one that matters: the same probe returned five straight `[Errno 121] Remote I/O error` on the dead pack, which is what pinned the fault on power rather than on wiring or on the chip.
+
+   **Still unverified, do not treat as done:** the servo buck was never put on a meter (target **6.0 V**, never above 7.2 V), and `loadtest.py --hold 60` has not run — so the rail is proven for idle I2C only, *not* for twelve servos holding a pose. Phase 1 stays open until that test passes.
+
+   <details><summary>Original diagnosis — kept, the failure signature is worth rereading</summary>
+
+   Measured 6 V across a 3S pack = **2.0 V/cell**, with a red light on cell 3 (first flagged 12 Sept; a healthy 3S is 11.1-12.6 V). Proven on 15 Sept by watching the failure point walk down the channel list over about 30 minutes as the pack drained: all 12 homed earlier -> 12 channels died at ch8 (7th driven) -> **11 channels with ch8 skipped PASSED a 30 s hold, zero dropouts** -> 12 channels died at ch5 (4th) -> **the identical skip-8 test then died at ch2, the very first channel**. A bad servo does not drift like that; a discharging pack does. ch8 is **exonerated** - driven alone it swept its whole required range 100->72->100 with `PRE_SCALE` steady at `0x79`, and the one passing run was simply a fresher pack, not ch8's absence. The earlier "the blocker is ch8, not the battery" call in this file was wrong and is retracted. **Safety: do not recharge this pack.** Lithium cells taken to 2.0 V are damaged and can swell or vent on charge. Replace it. For the demo use a bench DC supply at **6 V with a 5 A current limit**, `+` to V+ and `-` to GND on the green terminal, battery fully removed; fallback is an old desktop ATX PSU's 5 V rail.
+
+   </details>
+3. **RESOLVED 2026-09-17 — the Pi has its own supply now** (second buck → USB-C, 5.02 V). It no longer browns out with the servo rail. Original note: Disconnecting the pack took the Pi down with it - Tailscale reported `robodawg ... offline, last seen 11m ago, tx 1092 rx 0`, matching the moment the battery came off. So every servo brownout also risks rebooting the Pi mid-demo. Give the Pi its own powerbank, separate from the servo rail.
+4. **`balance` is unsafe.** IMU baseline roll is **−21.4°** (board mounted tilted) and `main.py: balance()` uses raw roll with no zero offset, so it would drive the hips ~25° immediately. **Do not press balance.** Fix is a one-line offset; say the word.
+
+## Phases
+- **Phase 1 — servo power. Rebuilt 2026-09-17, still one gate short of closed.** Two bucks off the battery (servos → PCA9685 terminal; Pi → USB-C at 5.02 V), dead pack out. Idle proof is in: `throttled=0x0`, `bus_live:true`. Two things remain before this phase closes:
+  1. ~~Meter the **servo** buck~~ — **DONE 2026-09-20**, set to **6.3 V** on a multimeter with no load attached,
+     inside the MG995 4.8-7.2 V window. Voltage was set *before* the servo board was connected.
+  2. `python3 loadtest.py --hold 60` must PASS on all 12. Until it does, the rail is proven for idle I2C only — twelve servos holding a pose is a different load entirely.
+- **Phase 2 — signs & limits.** Tooling for this landed 2026-09-17 in `pi/calibrate.py` (UI on **:8001**, Pi at `robodawg.local` over ethernet, `robodawg.local` resolves):
+  - **FREE MODE** — the slider drives the whole 0–180 servo range and ignores the lock limits, because finding the mechanical stop is the entire point of this tool. `calibration.json` is untouched by this; `main.py` still enforces min/max during the walk.
+  - **`⇤ set MIN` / `set MAX ⇥`** — captures the angle currently *commanded* into the min/max box, so no arithmetic and no counting from 90. It is capture, **not** read-back: an MG995 has no position feedback, so the stored number is what we last SENT — which is fine, because that is the same number `main.py` will send later, so that is the number that has to be safe. Drive to the stop, back off a few degrees, *then* press; the stop itself is a stall.
+  - `calib._clean()` keeps `min <= max`, so marking MIN above MAX (easy on the inverted right-side channels) just swaps the pair — verified live: sent `112/15`, got back `15/112`. The UI echoes the cleaned values so the swap is visible, not silent.
+  - **Set `inv` before hunting min/max.** Limits live in logical space and are applied *before* the invert, so flipping `inv` afterwards moves the same numbers onto the opposite physical end. `DEFAULT_INVERT` is `[F,F,F, T,T,T, F,F,F, T,T,T]`, but the **live `calibration.json` does not match it**: ch0 FL_HIP, ch1 FL_UPP and ch6 BL_HIP are all saved `True` where the left/right pattern says `False`. Whether those are real mounting compensations or stale leftovers cannot be told from the file — settle it with the **mirror test**: send one angle to ch0 and ch3 (then ch6 and ch9); the legs must move as mirror images. Re-run it after any horn is reseated, because remounting is exactly what changes the answer.
+  - **Hips captured 2026-09-18 — phase 1 done.** FL 0-178, FR 67-169, BL 0-157, BR 0-173. Every one contains the crawl's hip demand of logical 80-100, so the walk is equally safe on all four despite the spans differing. FR's span is 102 against 157-178 elsewhere; likely a different horn spline, worth remembering if that leg misbehaves later.
+  - **Snapshots live on the laptop, not the Pi** (`calib-runs/`), because `💾 Save JSON` overwrites the single `calibration.json` every time: `00-baseline-before-today.json` is the pre-session rollback, `01-hip-only.json` is the hip result. Read **only** ch0/3/6/9 from that file - the other eight were deliberately zeroed to `0-0` so they could not be misread as measurements.
+  - ~~**Warning: those eight channels are still `0-0`**~~ — **cleared 2026-09-20.** All 12 channels now carry a
+    real range and a real `center`.
+  - **Sub-phases 2 and 3 COMPLETE 2026-09-20.** Snapshots: `calib-runs/02-horizontal.json` (hip horizontal),
+    `calib-runs/03-vertical.json` (hip vertical), `calib-runs/04-park.json` (park pose, current).
+    **The hip was NOT pinned**, contrary to the plan in this file, and that turned out to be correct: `main.py`
+    enforces min/max during the walk, so a pinned hip (`min == max`) would freeze the hips and the dog could not
+    walk at all. The hip's min/max is instead its real travel envelope, vertical↔horizontal. What the two
+    snapshots buy is the **knee and thigh intersection** — the range safe in *both* hip positions, which is what
+    the gait must respect:
+
+        FL_UPP 0-157    FR_UPP 19-179    BL_UPP 101-179   BR_UPP 51-177
+        FL_LOW 0-62     FR_LOW 19-178    BL_LOW 0-79      BR_LOW 0-133
+
+    Left/right spans differ a lot (FL_LOW 62 against BR_LOW 133). Not yet explained; suspect horn seating. **Do
+    not assume left/right symmetry in the gait code.**
+  - **Hip angle mapping is per-leg and must be measured, not assumed.** Confirmed on ch9 (BR_HIP): **logical 0 =
+    vertical, logical 90 = horizontal.** The other three hips have different spans (FL 0-133, FR 67-84, BL 0-113)
+    and their vertical/horizontal angles are *not* the same numbers. **Before any animation or walking code,
+    record vertical and horizontal for all four hips and build the leg→servo math off that table** — a single
+    shared constant will be wrong on at least three legs. FR_HIP is the tight one at 17° of recorded travel.
+  - **ch9 (BR_HIP) has no trim margin below vertical.** Vertical sits at logical 0, the end of the command range,
+    so the hip cannot be driven past vertical on that leg. The horn would have to be re-seated ~90° to centre it,
+    which was attempted 2026-09-20 and abandoned — not practical without pulling the leg apart. Accepted as-is;
+    revisit if the gait ever demands hip < 0 on BR.
+  - **`◎ set CTR` button added to `pi/calibrate.py` 2026-09-20.** The tool could capture `min` and `max` but had
+    no way to write `center`, so the park pose could not be captured from the UI at all. Four-line patch: a `ctr`
+    number box, a `set CTR` button, `'ctr'` in `mark()`, and `center` in the `cfg` message. Backend already
+    accepted `center`; only the UI was missing.
+  - **All 12 `center` values were junk until 2026-09-20** — every one sat exactly on its own `min` or `max`,
+    because `_clean()` clamps `center` into `[min, max]` and nothing ever wrote a measured value. **"Center all"
+    was therefore the most dangerous button in the UI**: it drives all 12 servos to `center`, which would have
+    slammed every joint to an extreme simultaneously. Now that the centers hold a real park pose, that button is
+    safe and is effectively the park button.
+  - Open question for the user, unanswered at shutdown: add a `travel = max − min` readout to the status bar? Offered instead of a zero/reset button, which would introduce a third coordinate system (servo / logical / zeroed) on top of the two that already exist.
+
+- **Phase 2 (older plan, superseded by the above) — the twin's job.** For each of the 12 channels: drag it in the twin, watch the real joint. Wrong way → hit `direction`; wrong amount → set `gain`. Snapshot each one. That gives the true `invert[]`/gain table, which is exactly what the gait needs and what no amount of remote reasoning can produce.
+- **Phase 3 — stance & first steps.** Apply the Phase-2 table, `stance`, then `step` once with the dog held. Tune `gait.json` (`stepLen / lift / roll / standKnee`) — no restart needed, it re-reads.
+- **Phase 4 — demo polish.** IMU zero offset so `balance` works; record a clean walk; the web UI as the demo remote.
+  - **Park-on-shutdown — pose CAPTURED 2026-09-20, code still not built.** The 12 `center` values in
+    `calibration.json` now *are* the park pose (verified: the dog was sitting in it, every joint within 2° of its
+    stored centre). What is missing is only the code that drives it.
+    Original note: `home.py` already drives a known pose on *startup* (one servo at a time, and its docstring has the reasoning: position is not discovered, it is *asserted*). Nothing does the reverse: a grep over `pi/*.py` found no `atexit`, no `SIGTERM` handler, no systemd `ExecStop`. Two honest limits when it is built: (a) it can only run on a **graceful** shutdown — yank the battery and no code runs at all; (b) the park pose should be **low and resting, body on the ground**, not standing, because PWM stops at power-off and holding torque goes to zero. Park standing and the dog collapses anyway, which defeats the whole point.
+
+Stretch, only if Phases 1–3 land early: closed-loop pitch trim from the IMU during the swing phase.

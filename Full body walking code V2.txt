@@ -1,0 +1,72 @@
+#include <Servo.h>
+
+Servo s[12];
+// FL=0,1,2 | FR=3,4,5 | BL=6,7,8 | BR=9,10,11
+int pin[12] = {2,3,4,5,6,7,8,9,10,11,12,13};
+char cmd;
+
+void stand() {
+  for(int i = 0; i < 12; i++) s[i].write(90);
+}
+
+// Lift a leg: hip neutral, knee up, foot up
+void liftLeg(int b) {
+  s[b].write(90);
+  s[b+1].write(60);
+  s[b+2].write(60);
+}
+
+// Swing hip forward
+void swingLeg(int b) {
+  s[b].write(110);
+}
+
+// Plant leg back down: knee and foot return to 90
+void plantLeg(int b) {
+  s[b+1].write(90);
+  s[b+2].write(90);
+}
+
+void walkForward() {
+  // Phase 1: Lift FL (base=0) and BR (base=9)
+  liftLeg(0);  liftLeg(9);
+  delay(200);
+
+  // Swing FL and BR forward
+  swingLeg(0); swingLeg(9);
+  delay(200);
+
+  // Plant FL and BR
+  plantLeg(0); plantLeg(9);
+  delay(200);
+
+  // Phase 2: Lift FR (base=3) and BL (base=6)
+  liftLeg(3);  liftLeg(6);
+  delay(200);
+
+  // Swing FR and BL forward
+  swingLeg(3); swingLeg(6);
+  delay(200);
+
+  // Plant FR and BL
+  plantLeg(3); plantLeg(6);
+  delay(200);
+
+  stand(); // Reset all servos to neutral
+}
+
+void setup() {
+  Serial.begin(9600);   // Fixed: Serial1 → Serial (use Serial1 only on Mega/Leonardo)
+  for(int i = 0; i < 12; i++) {
+    s[i].attach(pin[i]);
+  }
+  stand();
+}
+
+void loop() {
+  if(Serial.available()) {
+    cmd = Serial.read();
+    if(cmd == 'F') walkForward();
+    if(cmd == 'S') stand();
+  }
+}

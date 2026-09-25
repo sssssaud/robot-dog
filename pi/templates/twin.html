@@ -1,0 +1,538 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RoboDog Twin</title>
+<style>
+  :root{ --bg:#11141a; --panel:#1a1f29; --line:#2b3340; --ink:#e8edf5;
+         --dim:#8793a5; --accent:#4db5ff; --live:#ff4d6a; --ok:#39d98a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
+       font:13px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif;
+       -webkit-user-select:none;user-select:none}
+  #view{position:fixed;inset:0;touch-action:none;display:block}
+  .bar{position:fixed;top:0;left:0;right:0;height:46px;display:flex;align-items:center;
+       gap:7px;padding:0 10px;background:rgba(26,31,41,.94);border-bottom:1px solid var(--line);
+       backdrop-filter:blur(8px);z-index:10}
+  .bar b{font-size:14px}
+  .grow{flex:1}
+  button{background:#232a36;color:var(--ink);border:1px solid var(--line);border-radius:7px;
+         padding:7px 10px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+  button:active{transform:translateY(1px)}
+  button.on{background:var(--accent);border-color:var(--accent);color:#06121c}
+  button.danger.on{background:var(--live);border-color:var(--live);color:#fff}
+  .dot{width:9px;height:9px;border-radius:50%;background:#5a6472;flex:none}
+  .dot.up{background:var(--ok)}
+  #panel{position:fixed;right:0;top:46px;bottom:0;width:238px;z-index:9;padding:10px;
+         background:rgba(26,31,41,.94);border-left:1px solid var(--line);
+         overflow-y:auto;backdrop-filter:blur(8px);transition:transform .18s}
+  #panel.hide{transform:translateX(100%)}
+  h4{margin:12px 0 6px;font-size:10px;letter-spacing:.9px;text-transform:uppercase;color:var(--dim)}
+  h4:first-child{margin-top:0}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  td{padding:2px 3px;border-bottom:1px solid #222833}
+  td.n{color:var(--dim);width:24px}
+  td.v{text-align:right;font-weight:700;width:40px}
+  tr.sel td{background:#243040;color:var(--accent)}
+  .imu{display:flex;gap:6px}
+  .imu div{flex:1;background:#141922;border:1px solid var(--line);border-radius:6px;
+           padding:5px 6px;text-align:center}
+  .imu span{display:block;font-size:10px;color:var(--dim)}
+  .imu b{font-size:15px;font-variant-numeric:tabular-nums}
+  .row{display:flex;align-items:center;gap:6px;margin:5px 0}
+  .row label{flex:1;color:var(--dim);font-size:11px}
+  .row input{width:56px;background:#141922;color:var(--ink);border:1px solid var(--line);
+             border-radius:5px;padding:4px;font:inherit}
+  #hint{position:fixed;left:10px;bottom:10px;max-width:300px;color:var(--dim);font-size:11px;
+        z-index:8;pointer-events:none;line-height:1.55}
+  #sel{color:var(--accent);font-weight:700;font-size:12px}
+  #toggle{display:none}
+  @media (max-width:760px){
+    #panel{width:100%;top:auto;height:46vh;border-left:0;border-top:1px solid var(--line)}
+    #panel.hide{transform:translateY(100%)}
+    #toggle{display:block}
+    #hint{bottom:auto;top:52px}
+  }
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0}
+  .pad button{padding:7px 0;font:inherit;display:flex;flex-direction:column;align-items:center;gap:1px}
+  .pad button em{font-size:9px;opacity:.6;font-style:normal}
+  .pad button.hit{outline:2px solid #7cf;background:#2a3a4a}
+  #busy{font-size:10px;padding:1px 5px;border-radius:3px}
+  #busy.idle{opacity:.5}
+  #busy.moving{background:#7c4;color:#000;opacity:1}
+</style>
+
+<canvas id="view"></canvas>
+
+<div class="bar">
+  <div class="dot" id="dot" title="websocket"></div>
+  <b>Twin</b><span id="sel">—</span>
+  <div class="grow"></div>
+  <button id="mode">joint</button>
+  <button id="live" class="danger">live: off</button>
+  <button id="toggle">data</button>
+</div>
+
+<div id="panel">
+  <h4>IMU</h4>
+  <div class="imu">
+    <div><span>roll</span><b id="roll">—</b></div>
+    <div><span>pitch</span><b id="pitch">—</b></div>
+  </div>
+
+  <h4>Channels</h4>
+  <table id="chans"></table>
+
+  <h4>Selected joint</h4>
+  <div class="row"><label>gain deg/deg</label><input id="gain" type="number" step="0.1" value="1"></div>
+  <div class="row"><label>direction</label><button id="flip">+1</button></div>
+  <div class="row"><label>trim deg (robot)</label><input id="trim" type="number" step="1" min="-45" max="45" value="0"></div>
+  <div class="row"><button id="savecal">save calibration</button></div>
+
+  <h4>Drive <span id="busy" class="idle">idle</span></h4>
+  <div class="pad">
+    <span></span><button data-drive="walk"  title="W">W<em>fwd</em></button><span></span>
+    <button data-drive="turnl" title="A">A<em>left</em></button>
+    <button data-drive="stop"  title="Space" class="danger">&#9632;<em>stop</em></button>
+    <button data-drive="turnr" title="D">D<em>right</em></button>
+    <span></span><button data-drive="back"  title="S">S<em>back</em></button><span></span>
+  </div>
+  <div class="row"><label>cycles per press</label><input id="steps" type="number" min="1" max="10" step="1" value="1"></div>
+
+  <h4>Robot &harr; model</h4>
+  <div class="row">
+    <button id="pull">pull pose</button>
+    <button id="relax">relax</button>
+  </div>
+
+  <h4>View</h4>
+  <div class="row"><button id="covers">show top covers</button></div>
+
+  <h4>Readings</h4>
+  <div class="row"><button id="rec">record</button><button id="snap">snapshot</button></div>
+  <div class="row"><label id="recinfo">idle</label></div>
+</div>
+
+<div id="hint">loading model…</div>
+
+<script type="importmap">
+{ "imports": { "three": "/static/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader }    from '/static/GLTFLoader.js';
+import { OrbitControls } from '/static/OrbitControls.js';
+
+// ── measured geometry (mm, off the STL bores) ────────────────────────────────
+const FEMUR = 100.0, TIBIA = 107.2;
+const REST_F = -44.92 * Math.PI/180;   // thigh angle from -Z at the model rest pose
+const REST_K =  86.07 * Math.PI/180;   // knee interior angle at rest
+
+const BASE  = { FL:0, FR:3, BL:6, BR:9 };        // leg -> first PCA9685 channel
+const ROLE  = { hip:0, femur:1, tibia:2 };       // part -> offset within the leg
+const NAMES = ['FL_HIP','FL_UPP','FL_LOW','FR_HIP','FR_UPP','FR_LOW',
+               'BL_HIP','BL_UPP','BL_LOW','BR_HIP','BR_UPP','BR_LOW'];
+const AMIN = 20, AMAX = 160;
+const PX_PER_RAD = 170;    // drag sensitivity, joint mode
+const PX_PER_MM  = 1.6;    // drag sensitivity, foot mode
+
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const hud = s => { $('hint').innerHTML = s; };
+
+// ── scene ────────────────────────────────────────────────────────────────────
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x11141a);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 50);
+camera.position.set(0.60, 0.30, 0.62);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.03, 0);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x20242c, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(0.6, 1.0, 0.5); scene.add(key);
+const grid = new THREE.GridHelper(1.2, 24, 0x2b3340, 0x1c222c);
+grid.position.y = -0.152; scene.add(grid);          // foot plane, measured
+
+/** Point the camera at the model's actual centre so it is never half off-screen. */
+function frame(obj){
+  obj.updateWorldMatrix(true, true);   // else expandByObject measures the raw
+  const b = new THREE.Box3();          // mm geometry, ignoring the 0.001 root scale
+  obj.traverse(o => {                  // visible meshes only: the hidden lids
+    if (o.isMesh && o.visible) b.expandByObject(o);   // would skew the fit
+  });
+  if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3());
+  const r = b.getSize(new THREE.Vector3()).length() / 2;
+  controls.target.copy(c);
+  const dir = new THREE.Vector3(1, 0.42, 1).normalize();
+  camera.position.copy(c).addScaledVector(dir, r / Math.sin(camera.fov * Math.PI/360) * 1.15);
+  camera.near = r / 50; camera.far = r * 50; camera.updateProjectionMatrix();
+  grid.position.y = b.min.y;
+}
+
+function resize(){
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ── model ────────────────────────────────────────────────────────────────────
+const joints = {};          // "FL/femur" -> Object3D
+const pickable = [];
+// The source assembly parks these two lids in the open position, 21mm above the
+// chassis. Hidden by default: they hide the mechanism and skew the framing.
+const COVER_NAMES = ['top_cover_half_back', 'top_cover_half_forward'];
+const covers = [];
+const MAT_IDLE = new THREE.MeshStandardMaterial({color:0xd6dbe4, roughness:.55, metalness:.05});
+const MAT_HOT  = new THREE.MeshStandardMaterial({color:0x4db5ff, roughness:.4,  metalness:.1});
+
+new GLTFLoader().load('/static/robodog.glb', g => {
+  g.scene.traverse(o => {
+    const m = /^(hip|femur|tibia)_(FL|FR|BL|BR)$/.exec(o.name);
+    if (m) { const k = `${m[2]}/${m[1]}`; joints[k] = o; o.userData.jk = k; }
+    if (o.isMesh) o.material = MAT_IDLE;
+  });
+  // Only leg meshes are grabbable. The 17 body/cover meshes sit in front of the
+  // legs from most angles and would otherwise swallow every grab.
+  g.scene.traverse(o => { if (o.isMesh && ownerJoint(o)) pickable.push(o); });
+  COVER_NAMES.forEach(n => {
+    const m = g.scene.getObjectByName(n);
+    if (m) { m.visible = false; covers.push(m); }
+  });
+  scene.add(g.scene);
+  frame(g.scene);
+  hud('Drag a leg: <b>up/down</b> = that joint · <b>sideways</b> = hip roll.<br>'
+    + '<b>joint</b> = one servo · <b>foot</b> = drag the foot, IK solves thigh+shin.<br>'
+    + 'Nothing reaches the real dog until <b>live</b> is ON.');
+}, undefined, e => hud('GLB failed to load — ' + e));
+
+/** Walk up from a picked mesh to the joint node that owns it. */
+function ownerJoint(obj){
+  for (let o = obj; o; o = o.parent) if (o.userData.jk) return o.userData.jk;
+  return null;
+}
+/** Recolour every mesh under the selected joint. */
+function paintMeshes(){
+  pickable.forEach(m => { m.material = ownerJoint(m) === selected ? MAT_HOT : MAT_IDLE; });
+}
+
+// ── servo state ──────────────────────────────────────────────────────────────
+const cal  = {};                            // jk -> {gain, dir}
+const cmd  = new Array(12).fill(90);        // last value we commanded
+let   live = new Array(12).fill(null);      // last value the Pi reported
+const sentAt = new Array(12).fill(0);       // per-channel send throttle
+
+const calOf = jk => (cal[jk] ||= {gain:1, dir:1});
+const chOf  = jk => { const [t,p] = jk.split('/'); return BASE[t] + ROLE[p]; };
+
+/** model joint rotation -> servo angle */
+function servoFor(jk){
+  const c = calOf(jk);
+  return Math.round(clamp(90 + c.dir * c.gain * THREE.MathUtils.radToDeg(joints[jk].rotation.x),
+                          AMIN, AMAX));
+}
+/** servo angle -> model joint rotation (inverse of servoFor) */
+function poseFrom(jk, angle){
+  const c = calOf(jk);
+  joints[jk].rotation.x = THREE.MathUtils.degToRad((angle - 90) / (c.dir * c.gain));
+}
+
+// ── websocket ────────────────────────────────────────────────────────────────
+let ws = null, isLive = false;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen  = () => { $('dot').classList.add('up'); };
+  ws.onclose = () => { $('dot').classList.remove('up'); setTimeout(connect, 1500); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type !== 'status') return;
+    live = m.angles || live;
+    $('roll').textContent  = m.imu ? m.imu.roll.toFixed(1)  : '—';
+    $('pitch').textContent = m.imu ? m.imu.pitch.toFixed(1) : '—';
+    paintChannels();
+    const b = $('busy');
+    b.textContent = m.busy ? 'moving' : 'idle';
+    b.className   = m.busy ? 'moving' : 'idle';
+    if (recording) recording.push({t:Date.now(), angles:m.angles, imu:m.imu, cmd:[...cmd]});
+  };
+}
+connect();
+
+function send(jk, force){
+  const ch = chOf(jk), a = servoFor(jk);
+  cmd[ch] = a;
+  paintChannels();
+  if (!isLive || !ws || ws.readyState !== 1) return;
+  const now = performance.now();
+  if (!force && now - sentAt[ch] < 45) return;      // ~22 Hz per channel is plenty
+  sentAt[ch] = now;
+  ws.send(JSON.stringify({type:'servo', channel:ch, angle:a}));
+}
+
+// ── dragging ─────────────────────────────────────────────────────────────────
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let drag = null, selected = null, mode = 'joint';
+
+function pick(ev){
+  const r = canvas.getBoundingClientRect();
+  ndc.x =  ((ev.clientX - r.left) / r.width)  * 2 - 1;
+  ndc.y = -((ev.clientY - r.top)  / r.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pickable, false)[0];
+  return hit ? ownerJoint(hit.object) : null;
+}
+
+canvas.addEventListener('pointerdown', ev => {
+  const jk = pick(ev);
+  if (!jk) return;                                  // empty space -> orbit
+  const tag = jk.split('/')[0];
+  const ik  = mode === 'foot' && !jk.endsWith('/hip');
+  selected = ik ? `${tag}/tibia` : jk;
+  drag = { jk:selected, tag, ik, y:ev.clientY, x:ev.clientX, axis:null,
+           start:  joints[selected].rotation.x,
+           startF: joints[`${tag}/femur`].rotation.x,
+           startT: joints[`${tag}/tibia`].rotation.x };
+  controls.enabled = false;
+  paintSel(); paintMeshes();
+  try { canvas.setPointerCapture(ev.pointerId); } catch {}
+});
+
+canvas.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  // Decide the axis once, after 6px of travel, so the joint never jumps between
+  // roll and pitch mid-drag. Sideways = hip roll; the hip bracket itself is too
+  // small to grab reliably, and all three channels have to be reachable.
+  if (!drag.axis && Math.hypot(dx, dy) > 6) {
+    drag.axis = Math.abs(dx) > Math.abs(dy) ? 'roll' : 'main';
+    if (drag.axis === 'roll') {
+      selected = `${drag.tag}/hip`;
+      drag.startRoll = joints[selected].rotation.x;
+      paintSel(); paintMeshes();
+    }
+  }
+  if (!drag.axis) return;
+  if (drag.axis === 'roll') {
+    joints[`${drag.tag}/hip`].rotation.x = drag.startRoll + dx / PX_PER_RAD;
+    send(`${drag.tag}/hip`, false);
+  } else if (drag.ik) footIK(drag, dy);
+  else { joints[drag.jk].rotation.x = drag.start + dy / PX_PER_RAD; send(drag.jk, false); }
+});
+
+function endDrag(ev){
+  if (!drag) return;
+  const d = drag; drag = null; controls.enabled = true;
+  if (ev) { try { canvas.releasePointerCapture(ev.pointerId); } catch {} }
+  if (d.axis === 'roll')  send(`${d.tag}/hip`, true);
+  else if (d.ik) { send(`${d.tag}/femur`, true); send(`${d.tag}/tibia`, true); }
+  else if (d.axis) send(d.jk, true);                // always land the final value
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+/** 2-link IK: drag the foot vertically, solve thigh + knee in the sagittal plane. */
+function footIK(d, dyPx){
+  const fx =   FEMUR*Math.sin(REST_F) + TIBIA*Math.sin(REST_F + REST_K);
+  const fz = -(FEMUR*Math.cos(REST_F) + TIBIA*Math.cos(REST_F + REST_K));
+  const tz = fz + dyPx / PX_PER_MM;                 // down-drag = foot further down
+  const r  = clamp(Math.hypot(fx, tz), Math.abs(FEMUR - TIBIA) + 1, FEMUR + TIBIA - 1);
+  const knee = Math.acos(clamp((r*r - FEMUR*FEMUR - TIBIA*TIBIA)/(2*FEMUR*TIBIA), -1, 1));
+  const psi  = Math.acos(clamp((r*r + FEMUR*FEMUR - TIBIA*TIBIA)/(2*FEMUR*r),     -1, 1));
+  const fA   = Math.atan2(fx, -tz) - psi;
+  joints[`${d.tag}/femur`].rotation.x = d.startF + (fA   - REST_F);
+  joints[`${d.tag}/tibia`].rotation.x = d.startT + (knee - REST_K);
+  send(`${d.tag}/femur`, false);
+  send(`${d.tag}/tibia`, false);
+}
+
+// ── panel ────────────────────────────────────────────────────────────────────
+$('mode').onclick = () => {
+  mode = mode === 'joint' ? 'foot' : 'joint';
+  $('mode').textContent = mode; $('mode').classList.toggle('on', mode === 'foot');
+};
+$('live').onclick = () => {
+  isLive = !isLive;
+  $('live').textContent = 'live: ' + (isLive ? 'ON' : 'off');
+  $('live').classList.toggle('on', isLive);
+  hud(isLive ? '<b style="color:var(--live)">LIVE</b> — drags now drive the real servos.'
+             : 'live off — model only, nothing is sent.');
+};
+$('toggle').onclick = () => $('panel').classList.toggle('hide');
+$('flip').onclick = () => {
+  if (!selected) return;
+  const c = calOf(selected); c.dir *= -1;
+  $('flip').textContent = c.dir > 0 ? '+1' : '-1';
+  send(selected, true);
+};
+$('gain').oninput = () => {
+  if (!selected) return;
+  calOf(selected).gain = parseFloat($('gain').value) || 1;
+  send(selected, true);
+};
+// ── robot-side calibration (trim) ─────────────────────────────────────────
+// gain/dir above shape the MODEL. trim shifts the REAL servo: it is the
+// degrees between "servo commanded 90" and the leg actually sitting at 90.
+// It lives in calibration.json, which main.py reads on every set_servo().
+let servoCal = null;
+fetch('/cal').then(r => r.json())
+  .then(c => { servoCal = c; paintTrim(); })
+  .catch(() => hud('could not load calibration'));
+
+function paintTrim(){
+  if (!servoCal || !selected) return;
+  $('trim').value = servoCal.servos[chOf(selected)].trim;
+}
+
+$('trim').oninput = () => {
+  if (!servoCal || !selected) return;
+  const v = Math.max(-45, Math.min(45, parseInt($('trim').value) || 0));
+  servoCal.servos[chOf(selected)].trim = v;
+  hud(`trim ${NAMES[chOf(selected)]} = ${v}\u00b0 — press save to apply`);
+};
+
+$('savecal').onclick = async () => {
+  if (!servoCal) return;
+  try {
+    const r = await fetch('/cal', {method:'POST', headers:{'Content-Type':'application/json'},
+                                   body: JSON.stringify(servoCal)});
+    const j = await r.json();
+    hud(j.saved ? `calibration saved & applied: ${j.trim.join(' ')}`
+                : `save failed: ${j.error}`);
+  } catch (e) { hud('save failed: ' + e.message); }
+};
+
+// pull the robot's real angles into the model, so the twin starts from reality
+$('pull').onclick = () => {
+  let n = 0;
+  for (const jk in joints){
+    const a = live[chOf(jk)];
+    if (a == null) continue;
+    poseFrom(jk, a); cmd[chOf(jk)] = a; n++;
+  }
+  paintChannels();
+  hud(n ? `pulled ${n} joints from the robot` : 'robot reported no angles yet');
+};
+// ── drive: WASD / tap ─────────────────────────────────────────────────────
+// Each press = N full gait cycles in a server thread. The server refuses a
+// second one while the first runs, so mashing keys can't stack two motions.
+const KEYS = {w:'walk', s:'back', a:'turnl', d:'turnr', ' ':'stop'};
+
+function drive(cmd){
+  if (cmd !== 'stop' && !isLive){ hud('turn <b>live</b> on first — drive is off'); return; }
+  if (!ws || ws.readyState !== 1){ hud('not connected'); return; }
+  const n = Math.max(1, Math.min(10, parseInt($('steps').value) || 1));
+  ws.send(JSON.stringify(cmd === 'stop' ? {type:'command', cmd:'stop'}
+                                        : {type:'command', cmd, steps:n}));
+  hud(cmd === 'stop' ? 'stop — easing back to stance' : `${cmd} × ${n}`);
+  const btn = document.querySelector(`[data-drive="${cmd}"]`);
+  if (btn){ btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 180); }
+}
+
+document.querySelectorAll('[data-drive]').forEach(b =>
+  b.onclick = () => drive(b.dataset.drive));
+
+addEventListener('keydown', ev => {
+  if (ev.repeat) return;                       // holding a key must not queue cycles
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;   // typing in a field
+  const cmd = KEYS[ev.key.toLowerCase()];
+  if (!cmd) return;
+  ev.preventDefault();
+  drive(cmd);
+});
+
+$('relax').onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({type:'command', cmd:'relax'}));
+  hud('sent relax — servos go limp if the backend supports it');
+};
+
+$('covers').onclick = () => {
+  const on = !covers[0]?.visible;
+  covers.forEach(m => { m.visible = on; });
+  $('covers').textContent = on ? 'hide top covers' : 'show top covers';
+  $('covers').classList.toggle('on', on);
+};
+
+function paintSel(){
+  $('sel').textContent = selected ? selected.replace('/', ' · ') : '—';
+  if (selected){
+    const c = calOf(selected);
+    $('gain').value = c.gain;
+    $('flip').textContent = c.dir > 0 ? '+1' : '-1';
+    paintTrim();
+  }
+  paintChannels();
+}
+
+let rows = null;
+function paintChannels(){
+  const t = $('chans');
+  if (!rows){
+    t.innerHTML = '<tr><td class="n"></td><td></td>'
+                + '<td class="v" style="color:var(--dim)">cmd</td>'
+                + '<td class="v" style="color:var(--dim)">pi</td></tr>';
+    rows = NAMES.map((n,i) => {
+      const tr = t.insertRow();
+      tr.innerHTML = `<td class="n">${i}</td><td>${n}</td>`
+                   + `<td class="v" id="cv${i}">—</td><td class="v" id="lv${i}">—</td>`;
+      return tr;
+    });
+  }
+  const sc = selected ? chOf(selected) : -1;
+  for (let i = 0; i < 12; i++){
+    $('cv'+i).textContent = cmd[i];
+    $('lv'+i).textContent = live[i] ?? '—';
+    rows[i].classList.toggle('sel', i === sc);
+  }
+}
+paintChannels();
+
+// ── readings capture ─────────────────────────────────────────────────────────
+let recording = null;
+async function post(body){
+  try{
+    const r = await fetch('/log', {method:'POST',
+      headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+    const j = await r.json();
+    return j.saved ? j.file : null;
+  }catch(e){ return null; }
+}
+$('rec').onclick = async () => {
+  if (recording){
+    const body = recording, n = body.length; recording = null;
+    $('rec').textContent = 'record'; $('rec').classList.remove('on');
+    $('recinfo').textContent = `saving ${n}…`;
+    const f = await post({kind:'session', cal, samples:body});
+    $('recinfo').textContent = f ? `saved ${n} → ${f}` : 'save failed';
+  } else {
+    recording = [];
+    $('rec').textContent = 'stop'; $('rec').classList.add('on');
+    $('recinfo').textContent = 'recording…';
+  }
+};
+$('snap').onclick = async () => {
+  const f = await post({kind:'snapshot', selected, cal, cmd, live,
+                        imu:{roll:$('roll').textContent, pitch:$('pitch').textContent}});
+  $('recinfo').textContent = f ? 'snapshot → ' + f : 'save failed';
+};
+
+// ponytail: debug handle - lets you drive joints from the browser console and
+// lets automated checks aim a drag at an exact joint. Remove if it ever bothers you.
+window.twin = {THREE, camera, joints, cal, cmd, send, canvas,
+  at(jk){                                   // screen CSS px of a joint
+    const v = new THREE.Vector3().setFromMatrixPosition(joints[jk].matrixWorld).project(camera);
+    const r = canvas.getBoundingClientRect();
+    return {x: r.left + (v.x+1)/2*r.width, y: r.top + (1-v.y)/2*r.height};
+  },
+  set(jk, deg){ joints[jk].rotation.x = THREE.MathUtils.degToRad(deg); send(jk, true); },
+  get live(){ return live; }, get isLive(){ return isLive; }, get selected(){ return selected; }};
+
+(function loop(){
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+})();
+</script>
