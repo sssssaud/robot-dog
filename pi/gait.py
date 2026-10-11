@@ -19,6 +19,7 @@ Tune without editing code: drop a gait.json next to this file, e.g.
 
 import argparse
 import json
+import math
 import threading
 import time
 import sys
@@ -77,7 +78,12 @@ G = {
     "roll":      10.0,   # deg of body lean before a leg lifts
     "standPitch": 0.0,
     "standKnee": 10.0,   # slight crouch; 0 = locked straight
-    "tPhase":     0.22,  # seconds per sub-move
+    "tPhase":     0.22,  # seconds per sub-move  (discrete crawl only)
+    # ---- continuous trajectory gait (see pose_at) ----
+    "swingWindow": 28.0,  # deg of SYMMETRIC thigh travel per leg; the stride
+    "cycleHz":      0.6,  # full gait cycles per second
+    "duty":        0.75,  # fraction of the cycle a foot spends on the ground
+    "samples":       48,  # poses streamed to the servos per cycle
     # Which way a rising logical angle swings that thigh, per leg [FL,FR,BL,BR].
     # Depends on the servo's invert flag AND on which way its horn was fitted,
     # so it cannot be derived - it is measured once by watching the dog. Get one
@@ -166,6 +172,127 @@ def crawl_frames(direction=+1, turn=False):
     return out
 
 
+# ------------------------------------------------------- continuous trajectory
+#
+# The crawl above walks the dog through 17 discrete poses and its stride is
+# pinned at 7 deg. Not because the servos lack travel - FL has 138 deg of it -
+# but because the thigh swing is ONE-SIDED (base -> base+step -> back) and
+# `standPitch` is a single global number, so the stride is capped by whichever
+# thigh has the least room on one side of its own centre. ch7 BL sits exactly ON
+# its max, which is a cap of zero in that direction.
+#
+# This gait gives every thigh a SYMMETRIC window of `swingWindow` deg and slides
+# that window into the travel the channel actually has, instead of shrinking it.
+# The cost is real and not free: a thigh whose centre sits at a limit has to
+# STAND up to W/2 off its calibrated centre, so the standing attitude changes.
+# check() prints the per-leg shift so the trade is visible before anything moves.
+
+
+def usable_window():
+    """`swingWindow`, clamped to what the tightest thigh can actually travel.
+
+    All four legs get the same window or the dog yaws instead of walking, so the
+    window is the one the worst leg can manage - asking for more silently buys
+    nothing. Returns (window, worst leg's total travel).
+    """
+    room = min(LIMIT[LEG_CH[L][1]][1] - LIMIT[LEG_CH[L][1]][0] for L in range(4))
+    return min(float(G["swingWindow"]), room), room
+
+
+def thigh_bases():
+    """Thigh angle each leg's swing window is centred on, and how far that moved.
+
+    Slid, not shrunk: the window keeps its full width and moves inside the
+    channel's range, so stride is preserved and the standing angle pays instead.
+    Returns (bases, shift) with shift[L] = bases[L] - that thigh's centre.
+    """
+    W, _ = usable_window()
+    bases, shift = [], []
+    for L in range(4):
+        ch = LEG_CH[L][1]
+        lo, hi = LIMIT[ch]
+        b = max(lo + W / 2.0, min(hi - W / 2.0, NEUTRAL[ch]))
+        bases.append(b)
+        shift.append(b - NEUTRAL[ch])
+    return bases, shift
+
+
+def phase_off(leg):
+    """Phase at which this leg's swing begins.
+
+    Legs lift in CRAWL_ORDER, spaced to tile the cycle. At duty 0.75 that is
+    exactly one foot in the air at a time; raise duty and there are gaps with
+    all four down (harmless), lower it and swings overlap - two feet up, which
+    check() fails because this gait has no balance feedback to survive it.
+    """
+    i = CRAWL_ORDER.index(leg)
+    return (float(G["duty"]) - i * (1.0 - float(G["duty"]))) % 1.0
+
+
+def traj_stance():
+    """Mid-window standing pose for this gait.
+
+    Deliberately NOT stance(): the swing windows are slid off centre, so the two
+    gaits genuinely stand at different thigh angles. Mixing them up is how you
+    get a lurch at the hand-off.
+    """
+    bases, _ = thigh_bases()
+    pose = list(NEUTRAL)
+    for L in range(4):
+        hip, upp, low = LEG_CH[L]
+        pose[hip] = _clamp(NEUTRAL[hip], hip)
+        pose[upp] = _clamp(bases[L], upp)
+        pose[low] = _clamp(NEUTRAL[low] + G["standKnee"], low)
+    return pose
+
+
+def pose_at(phase, direction=+1, turn=False):
+    """The 12-angle pose at one point in the cycle. Only phase % 1 matters, so a
+    caller can just keep adding to it forever.
+
+    There is no direction=0 here on purpose - a caller that wants the dog to
+    stop asks for traj_stance(), so "standing" is one pose and not two code
+    paths that can disagree about it.
+    """
+    W, _ = usable_window()
+    bases, _sh = thigh_bases()
+    duty = float(G["duty"])
+    pose = list(NEUTRAL)
+
+    # One body-wide lean shared by all four hips, heaviest over the side that
+    # has to carry while the opposite leg is in the air. Smooth by construction:
+    # the stepped lean is what made the discrete crawl lurch between sub-moves.
+    ln = -float(G["roll"]) * math.cos(2.0 * math.pi * (phase % 1.0))
+
+    for L in range(4):
+        hip, upp, low = LEG_CH[L]
+        p = (phase + phase_off(L)) % 1.0
+        d = -direction if (turn and L in LEFT_LEGS) else direction
+
+        if p < duty:                 # stance: foot planted, body rides over it
+            s = 1.0 - 2.0 * (p / duty)
+            knee = float(G["standKnee"])
+        else:                        # swing: foot in the air on its way forward
+            u = (p - duty) / (1.0 - duty)
+            s = -1.0 + 2.0 * u
+            knee = float(G["standKnee"]) - float(G["lift"]) * math.sin(math.pi * u)
+
+        pose[hip] = _clamp(NEUTRAL[hip] + ln, hip)
+        pose[upp] = _clamp(bases[L] + s * (W / 2.0) * G["swingSign"][L] * d, upp)
+        pose[low] = _clamp(NEUTRAL[low] + knee, low)
+    return pose
+
+
+def leg_phase(phase):
+    """Per-leg (own phase, in_air) - for a UI that wants to show the gait."""
+    duty = float(G["duty"])
+    out = []
+    for L in range(4):
+        p = (phase + phase_off(L)) % 1.0
+        out.append((p, p >= duty))
+    return out
+
+
 # ---------------------------------------------------------------- self-check
 
 def check():
@@ -207,9 +334,13 @@ def check():
             if hips[0] != want:
                 fails.append(f"{label}/{tag}: lean {hips[0]} should be {want}")
 
-        leans = [p[LEG_CH[0][0]] for t, p in frames if t.endswith("-shift")]
-        if len(set(leans)) < 2:
-            fails.append(f"{label}: lean never shifts ({leans})")
+        # roll 0 is a legitimate setting - it is how you walk with a dead hip
+        # servo, since then no hip ever has to move. Asserting the lean shifts
+        # would fail the whole self-check for a configuration that is fine.
+        if G["roll"]:
+            leans = [p[LEG_CH[0][0]] for t, p in frames if t.endswith("-shift")]
+            if len(set(leans)) < 2:
+                fails.append(f"{label}: lean never shifts ({leans})")
 
         stepped = {n.split("-")[0] for n, _ in frames if n.endswith("-swing")}
         if stepped != set(NAME.values()):
@@ -236,6 +367,56 @@ def check():
         print("  ok   all four hips advanced before body-pull: "
               + " ".join(f"{NAME[L]}{pre[LEG_CH[L][1]] - NEUTRAL[LEG_CH[L][1]] - G['standPitch']:+g}"
                          for L in range(4)))
+
+    # ---- continuous trajectory gait -----------------------------------------
+    W, room = usable_window()
+    bases, shift = thigh_bases()
+    if W < float(G["swingWindow"]) - 1e-9:
+        print(f"  note swingWindow {G['swingWindow']:g} clamped to {W:g} - the "
+              f"tightest thigh only has {room:g} deg of travel")
+    print(f"  info traj window {W:g} deg, thigh bases "
+          + " ".join(f"{NAME[L]}={bases[L]:g}({shift[L]:+.0f})" for L in range(4))
+          + "   (+/- = how far that thigh STANDS off its calibrated centre)")
+
+    samp = [(f"{k / 64:.3f}", pose_at(k / 64.0)) for k in range(64)]
+
+    worst = max(len(feet_up(p)) for _, p in samp)
+    if worst > 1:
+        fails.append(f"traj: {worst} feet off the ground at once "
+                     f"(duty {G['duty']:g} - raise it toward 0.75)")
+
+    for tag, p in samp:
+        bad = [i for i, a in enumerate(p)
+               if not LIMIT[i][0] - 1e-6 <= a <= LIMIT[i][1] + 1e-6]
+        if bad:
+            fails.append(f"traj/{tag}: channels {bad} out of range")
+            break
+
+    for tag, p in samp:
+        offs = [round(p[LEG_CH[L][0]] - NEUTRAL[LEG_CH[L][0]], 6) for L in range(4)]
+        if len(set(offs)) != 1:
+            fails.append(f"traj/{tag}: hips splayed {offs}, not one body lean")
+            break
+
+    # Every thigh must sweep the whole window. A leg that sweeps less than the
+    # others contributes less stride and the dog turns instead of walking - the
+    # same failure as the swingSign bug, just quieter.
+    for L in range(4):
+        ch = LEG_CH[L][1]
+        got = max(p[ch] for _, p in samp) - min(p[ch] for _, p in samp)
+        if got < W - 0.5:
+            fails.append(f"traj: {NAME[L]} thigh swept {got:.1f} of {W:g} deg")
+
+    air = {}
+    for tag, p in samp:
+        for L in feet_up(p):
+            air[NAME[L]] = air.get(NAME[L], 0) + 1
+    if set(air) != set(NAME.values()):
+        fails.append(f"traj: only {sorted(air)} ever leave the ground")
+    else:
+        print("  ok   traj: one foot up at a time, all four swing, "
+              + " ".join(f"{k}{v}" for k, v in sorted(air.items()))
+              + f" samples of {len(samp)}")
 
     print(f"\nFAILURES: {len(fails)}")
     for f in fails:
@@ -277,6 +458,21 @@ def headroom():
             LEG_CH[L][2], NAME[L]) for L in range(4)]
     rows.append(("lift", G["lift"], min(lim)))
 
+    # swingWindow is what the trajectory gait actually strides on. Two caps
+    # matter and they are different numbers: the widest window that fits at all,
+    # and the widest that fits WITHOUT shoving a thigh off its standing angle.
+    # The second is the one you want - stance shift is what makes a leg carry
+    # weight at an angle it was never calibrated for.
+    free = min(min(NEUTRAL[LEG_CH[L][1]] - LIMIT[LEG_CH[L][1]][0],
+                   LIMIT[LEG_CH[L][1]][1] - NEUTRAL[LEG_CH[L][1]]) for L in range(4))
+    hard = min(LIMIT[LEG_CH[L][1]][1] - LIMIT[LEG_CH[L][1]][0] for L in range(4))
+    tight = min(range(4), key=lambda L: min(
+        NEUTRAL[LEG_CH[L][1]] - LIMIT[LEG_CH[L][1]][0],
+        LIMIT[LEG_CH[L][1]][1] - NEUTRAL[LEG_CH[L][1]]))
+    print(f"  swingWindow  now {G['swingWindow']:g}"
+          f"   no-shift max {2 * free:g} (ch{LEG_CH[tight][1]} {NAME[tight]})"
+          f"   hard max {hard:g}\n")
+
     print(f"  {'param':<10} {'now':>6} {'max':>6}   pinned by")
     for name, now, (room, ch, leg) in rows:
         flag = "  <-- MAXED" if now >= room - 1e-9 else ""
@@ -289,6 +485,126 @@ def headroom():
 # ---------------------------------------------------------------- live drive
 
 ABORT = threading.Event()   # set it to cut a walk short; walk() still ends in stance
+
+BUS_RETRY = 8   # consecutive failed I2C writes before stream() gives up
+
+# Live control for the continuous gait, read fresh on every sample so a UI can
+# change speed, direction or turn mid-stride without restarting anything.
+#   dir  -1 back / 0 stand / +1 forward      turn  -1 right / 0 none / +1 left
+CTL = {"hz": 0.6, "dir": 0, "turn": 0, "stop": False}
+
+
+def stream(dog, ctl=CTL, log=print, max_cycles=None, idle_relax=60.0,
+           on_sample=None):
+    """Drive the continuous trajectory, re-reading `ctl` every sample.
+
+    dir 0 and turn 0 means stand: the phase stops and the dog eases to
+    traj_stance(), so "stopped" is one known pose rather than wherever the clock
+    happened to be - which could be with a foot still in the air.
+
+    idle_relax cuts PWM after that many seconds of standing still. These servos
+    report nothing back, so a knee holding the body at an angle it has no torque
+    for draws stall current the entire time it is energised - that is what cooked
+    ch8 and ch11. The legs WILL drop when it fires, so a UI must show it coming.
+    """
+    reload_cfg()
+    n = max(8, int(G["samples"]))
+    phase, done, late, limp, cyc, errs = 0.0, 0.0, 0, False, 0, 0
+    reason = "done"
+    standing = None          # None = not yet eased in
+    idle_since = time.monotonic()
+
+    try:
+        while not ctl.get("stop") and not ABORT.is_set():
+            if getattr(dog, "estop_active", bool)():
+                log("estop latched - not driving")
+                reason = "estop"
+                break
+
+            d, t = int(ctl.get("dir", 0)), int(ctl.get("turn", 0))
+            if t:
+                dd, tt = (1 if t > 0 else -1), True
+            else:
+                dd, tt = d, False
+
+            if dd == 0:
+                if standing is not True:
+                    log("easing to stance")
+                    dog.move_to_pose(traj_stance(), duration_s=1.0, steps=30)
+                    phase, standing, limp = 0.0, True, False
+                    idle_since = time.monotonic()
+                if not limp and time.monotonic() - idle_since > idle_relax:
+                    log(f"idle {idle_relax:.0f}s - relaxing so nothing cooks")
+                    dog.relax()
+                    limp = True
+                time.sleep(0.05)
+                if on_sample:
+                    on_sample(phase, limp)
+                continue
+
+            if standing is not True and standing is not False:
+                dog.move_to_pose(traj_stance(), duration_s=1.5, steps=45)
+            standing, limp = False, False
+            idle_since = time.monotonic()
+
+            hz = max(0.05, float(ctl.get("hz", G["cycleHz"])))
+            dt = 1.0 / (hz * n)
+            t0 = time.monotonic()
+
+            # A single I2C hiccup must not end the walk. The bus shares the
+            # Pi's 3.3V rail with its pull-ups, so a servo current spike that
+            # browns the Pi out shows up here as Errno 5 - transient if the
+            # supply recovers, permanent if it does not.
+            try:
+                pose = pose_at(phase, dd, tt)
+                for ch in range(12):
+                    dog.set_servo(ch, pose[ch])
+                    dog.current_angle[ch] = pose[ch]
+                errs = 0
+            except OSError as e:
+                errs += 1
+                log(f"i2c write failed ({e}) - retry {errs}/{BUS_RETRY}")
+                if errs >= BUS_RETRY:
+                    log("!! bus down. Check the Pi's OWN 5V supply first: a "
+                        "non-zero `vcgencmd get_throttled` means it is browning "
+                        "out and taking the I2C pull-ups with it.")
+                    reason = "bus"
+                    break
+                time.sleep(0.05)
+                continue
+            if on_sample:
+                on_sample(phase, False)
+
+            prev = phase
+            phase = (phase + 1.0 / n) % 1.0
+            if phase < prev:
+                cyc += 1
+                log(f"--- cycle {cyc}" + (f"/{max_cycles:g}" if max_cycles else "")
+                    + f"  {hz:g} Hz")
+            if max_cycles is not None:
+                done += 1.0 / n
+                if done >= max_cycles:
+                    break
+
+            slack = dt - (time.monotonic() - t0)
+            if slack > 0:
+                time.sleep(slack)
+            else:
+                late += 1
+    except KeyboardInterrupt:
+        log("interrupted")
+        reason = "interrupted"
+    finally:
+        # Never leave a foot in the air, whatever happened above.
+        if reason != "bus":
+            log("returning to stance")
+            try:
+                dog.move_to_pose(traj_stance(), duration_s=1.0, steps=30)
+            except OSError as e:
+                log("could not return to stance:", e)
+        if late:
+            log(f"!! {late} samples ran late - drop cycleHz or samples in gait.json")
+    return reason
 
 
 def walk(dog, steps=3, direction=+1, turn=False, settle=1.5, log=print):
@@ -329,9 +645,13 @@ def stand(seconds=10.0):
     import main as dog
     dog.setup(center=False)
     reload_cfg()
+    # traj_stance(), not stance(): the trajectory gait is what this dog walks
+    # with, and its stance is the thigh bases. stance() adds standPitch, which
+    # was tuned for the old one-sided crawl - holding one pose and walking from
+    # a different one puts every thigh 7 deg out at the hand-off.
     print(f"easing to stance, holding {seconds:.0f}s, then going limp")
     try:
-        dog.move_to_pose(stance(), duration_s=1.5, steps=45)
+        dog.move_to_pose(traj_stance(), duration_s=1.5, steps=45)
         time.sleep(seconds)
     except KeyboardInterrupt:
         print("interrupted")
@@ -362,6 +682,21 @@ def run(steps, direction=+1, turn=False):
         _shutdown(dog)
 
 
+def run_traj(cycles, direction=+1, turn=False):
+    """One-shot trajectory walk, then go limp. Mirrors run() for the old crawl."""
+    import main as dog
+    dog.setup(center=False)
+    reload_cfg()
+    ctl = {"hz": G["cycleHz"], "dir": direction, "stop": False,
+           "turn": (1 if direction > 0 else -1) if turn else 0}
+    print(f"hold the dog until it is steady - {cycles} cycles at "
+          f"{G['cycleHz']:g} Hz, window {usable_window()[0]:g} deg")
+    try:
+        stream(dog, ctl, max_cycles=cycles)
+    finally:
+        _shutdown(dog)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry", action="store_true", help="no hardware: print frames + self-check")
@@ -370,6 +705,8 @@ def main():
     ap.add_argument("--turn", choices=("left", "right"), help="turn in place")
     ap.add_argument("--stand", type=float, metavar="SEC", nargs="?", const=10.0,
                     help="hold the walking stance SEC seconds (default 10), then go limp")
+    ap.add_argument("--traj", type=float, metavar="CYCLES", nargs="?", const=4.0,
+                    help="continuous trajectory gait for CYCLES cycles (default 4)")
     ap.add_argument("--headroom", action="store_true",
                     help="show what is pinning each gait parameter, then exit")
     a = ap.parse_args()
@@ -391,6 +728,10 @@ def main():
     if a.headroom:
         print("gait params:", G, "\n")
         headroom()
+        return
+
+    if a.traj is not None:
+        run_traj(a.traj, direction, turn)
         return
 
     if a.stand is not None:

@@ -57,6 +57,7 @@ _CAL = calib.load_calibration()
 trim   = [s["trim"] for s in _CAL["servos"]]      # fine offset per channel, degrees
 invert = [s["invert"] for s in _CAL["servos"]]    # FR/BR are mirrored
 LIMIT  = [[s["min"], s["max"]] for s in _CAL["servos"]]   # lock limits, LOGICAL space
+CENTER = [s["center"] for s in _CAL["servos"]]    # the standing pose, LOGICAL space
 
 
 def reload_calibration():
@@ -66,6 +67,7 @@ def reload_calibration():
     for i, s in enumerate(_CAL["servos"]):
         trim[i], invert[i] = s["trim"], s["invert"]
         LIMIT[i] = [s["min"], s["max"]]
+        CENTER[i] = s["center"]
     print("-> calibration reloaded: trim=" + " ".join(f"{t:g}" for t in trim))
     return _CAL
 
@@ -232,8 +234,15 @@ def _park_on_sigterm(signum, frame):
 def read_hardware_angles():
     """Ask the PCA9685 where each channel is actually parked.
 
-    Returns a 12-list of logical angles, or None per channel that is idle
-    (duty_cycle 0 - never driven since power-up, or relaxed).
+    Returns a 12-list of logical angles, or None per channel that is not holding
+    a real servo pulse:
+      * 0          - relax() zeroed it, or it was never driven
+      * >= 0xFFFF  - the PCA9685's FULL_ON/FULL_OFF bit is set. FULL_OFF (which
+                     reads back as 65792) is its POWER-ON DEFAULT, so this is
+                     what every channel looks like after the PSU is cycled.
+    A servo pulse is only ever 5-12% duty, so anything outside that window is
+    not a position. Trusting it put 1762 deg into current_angle and the next
+    move_to_pose() slammed every leg into its lower limit on the way "back".
     """
     pca = kit._pca
     out = []
@@ -243,7 +252,7 @@ def read_hardware_angles():
         except Exception:
             out.append(None)
             continue
-        if duty == 0:
+        if not 0 < duty < 0xFFFF:
             out.append(None)
             continue
         us = duty / 65535.0 * (1_000_000.0 / pca.frequency)
@@ -267,8 +276,17 @@ def sync_from_hardware():
         if a is not None:
             current_angle[ch] = a
             live += 1
+        else:
+            # Idle channel: relaxed, or never driven since power-up. Either way the
+            # leg is limp near its calibrated standing pose, NOT at 90 - several of
+            # these centers are 70deg away from it. Seeding 90 here is what makes
+            # the first move_to_pose() slam the dog across that gap.
+            current_angle[ch] = CENTER[ch]
     print(f"-> synced {live}/{N} channels from the PCA9685: "
           + " ".join("--" if a is None else f"{a:.0f}" for a in got))
+    if live < N:
+        print(f"   {N - live} idle channel(s) assumed at their calibrated center: "
+              + " ".join(f"{CENTER[ch]:g}" for ch, a in enumerate(got) if a is None))
     return got
 
 

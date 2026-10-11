@@ -172,3 +172,73 @@ Channels, from `calibration.json`:
     Original note: `home.py` already drives a known pose on *startup* (one servo at a time, and its docstring has the reasoning: position is not discovered, it is *asserted*). Nothing does the reverse: a grep over `pi/*.py` found no `atexit`, no `SIGTERM` handler, no systemd `ExecStop`. Two honest limits when it is built: (a) it can only run on a **graceful** shutdown — yank the battery and no code runs at all; (b) the park pose should be **low and resting, body on the ground**, not standing, because PWM stops at power-off and holding torque goes to zero. Park standing and the dog collapses anyway, which defeats the whole point.
 
 Stretch, only if Phases 1–3 land early: closed-loop pitch trim from the IMU during the swing phase.
+
+---
+
+## 2026-10-02 — dog walks; two blockers left
+
+**Shipped.** Continuous trajectory gait in `pi/gait.py`: `pose_at(phase)` with a per-leg
+**symmetric swing window** that *slides* into each channel's real travel instead of
+shrinking, a phase clock at duty 0.75, a cosine body lean and a sine knee arc. Stride
+**7° → 28° (4×)**. Old `crawl_frames` kept as a fallback. New `pi/teleop.py`
+(FastAPI + WebSocket, port 8002): WASD hold-to-go, four live sliders, gait animation,
+60 s idle auto-relax. Verified on the Pi: 6 cycles in 14.889 s, zero I2C errors, zero
+late samples, `--dry` 0 failures. Backups: `gait.py.bak.pre-traj`, `gait.json.bak.pre-traj`,
+`main.py.bak.pre-syncfallback`, `main.py.bak.pre-fulloff`.
+
+**Three bugs found and fixed.**
+1. `relax()`-on-exit made the next startup read `synced 0/12` and leave `current_angle`
+   at `[90]*12` → a lurch from a pose the dog was never in. Now idle channels seed from
+   the calibration `center` (a new `CENTER` list in `main.py`, uppercase because
+   `setup(center=True)`'s parameter shadows it).
+2. The PCA9685's power-on default is **FULL_OFF, which reads back as duty 65792, not 0**.
+   `read_hardware_angles()` tested `duty == 0`, so after any PSU cycle it invented a
+   **1762°** position and the next `move_to_pose()` slammed every leg into its lower
+   limit. Now `0 < duty < 0xFFFF`.
+3. A single transient I2C error killed the whole driver thread. Now 8 retries, then a
+   clean `"bus"` reason that the page actually displays — the old message overwrote the
+   real cause, which is how an undervoltage fault spent a session looking like a code bug.
+
+### BLOCKER 1 — the Pi browns out under servo load
+Putting the dog on the floor spikes servo current, the **Pi's own rail sags**, the I2C
+pull-ups go with it, and the bus dies mid-walk as `[Errno 5]`. The PCA9685 answered
+**1 of 5 scans** at the worst point and came back at power-on defaults, so its logic rail
+had actually dropped out. Remove the load and the bus is **6/6 solid** and
+`vcgencmd get_throttled` falls from `0x50005` (under-voltage *live*) to `0x50000`
+(sticky bits only). 41 × `Undervoltage detected!` in `dmesg`.
+
+Needed: a real **5 V/3 A** supply for the Pi, plus a **thick dedicated ground** from
+PCA9685 GND to the bench PSU negative so servo return current does not run through the
+Pi's ground. Test: `get_throttled` must read `0x0` and the `dmesg` count must stop rising.
+
+### BLOCKER 2 — ch7 BL_UPP horn (Saud, 2026-10-03)
+`ch7` ctr is **180 = its own max**, so *any* symmetric window forces BL to stand W/2 off
+centre — 14° at a 28° window. No slider avoids this; it is geometry. On the floor BL then
+holds weight at an angle it was never calibrated for, which is the highest-torque leg,
+and **ch8 is one of the two servos that already cooked**.
+
+Same fault on `ch8` BL_LOW (ctr 85 = max) and `ch2` FL_LOW (ctr 160 = max); `ch1` FL_UPP
+sits near its min (14 in 0–138) and `ch6` BL_HIP has 6° below it (13, min 7).
+
+Procedure, in this order:
+1. **Cut the bench PSU** before touching anything. A powered servo fighting your hand
+   strips gears; this build has already lost servos that way.
+2. Note which way that channel's 0 and 180 point **before** the horn comes off.
+3. Power on, drive the joint to logical 90, then refit the horn with the leg in its
+   standing pose — standing should land mid-range, not on a limit.
+4. In `calibrate.py` set **min/max FIRST, then ctr**, then Save. `calib.py:43` silently
+   clamps ctr into `[min, max]`, so the reverse order throws the ctr away.
+5. 25-tooth spline = **14.4°/tooth**, so 7.2° is the worst residual error — one tooth of
+   slip is visible.
+6. **Re-check `swingSign`.** Refitting a horn can flip which way that thigh swings, and
+   one wrong sign makes the dog walk on the spot (see 2026-09-22).
+7. Then `gait.py --headroom` and `--dry` to see the new caps, and raise `swingWindow`.
+
+### Also open
+- OLED 0x3C/0x3D still never answers **with the bus 6/6 solid and the Pi un-throttled**,
+  so it is a separate wiring fault — not the rail.
+- `ch11` BR_LOW overheating is still unexplained; unlike ch2/ch7/ch8 it is **not** at a
+  limit (ctr 128 in 0–139).
+- Bench PSU CC limit still needs setting.
+- `home.py --selfcheck` fails: `ch2: home target 100 outside its lock limits 0-62`.
+- `sim/robot.py` still carries the wrong-90 neutral assumption in `to_joint()`.
