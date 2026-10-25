@@ -78,10 +78,12 @@ def pose_for(heights):
 
 
 def tilt_heights(base, d_roll_mm, d_pitch_mm):
-    """Raise the left feet by d_roll_mm and the front feet by d_pitch_mm.
+    """Extend the left legs by d_roll_mm and the front legs by d_pitch_mm.
 
-    Raising a FOOT lowers that corner of the body, so a positive d_roll_mm
-    tilts the body left-side DOWN. The caller accounts for that.
+    h is how far the foot sits BELOW the hip, so a bigger h EXTENDS that leg
+    and pushes its corner of the body UP. A positive d_roll_mm therefore tilts
+    the body left-side UP, and a positive d_pitch_mm front-UP. Measured:
+    +14 mm gives +14.65 deg of roll (see test_balance_math.py).
     """
     return {L: max(H_LO, min(H_HI, base
                              + (d_roll_mm if y > 0 else -d_roll_mm)
@@ -89,15 +91,24 @@ def tilt_heights(base, d_roll_mm, d_pitch_mm):
             for L, (x, y) in LEG_XY.items()}
 
 
-def correction(base, roll, pitch, gain):
-    """Foot heights that cancel a body tilt of (roll, pitch) degrees."""
+def correction(roll, pitch, gain):
+    """Per-leg CHANGE in foot height that cancels a body tilt, mm.
+
+    An increment, not a target. The attitude is a direct function of the four
+    heights, so holding the body level against a standing lean needs the
+    heights to HOLD an offset. Returning `base + dz` could not: the moment the
+    tilt was nulled the target fell back to `base`, the offset was undone and
+    the lean came straight back. Measured against a 3.4/-2.1 deg lean, that
+    version oscillated between 1.8 and 3.7 deg forever, while accumulating the
+    increment settles at 1.1 deg, inside the deadband
+    (test_balance_math.py).
+
+    `y * sr + x * sp` is how high the body already sits at this leg, so the
+    leg has to come in by that much - hence the minus.
+    """
     sr, sp = math.sin(math.radians(roll)), math.sin(math.radians(pitch))
-    out = {}
-    for L, (x, y) in LEG_XY.items():
-        dz = gain * (y * sr + x * sp)      # how high the body sits at this leg
-        dz = max(-MAX_CORR, min(MAX_CORR, dz))
-        out[L] = max(H_LO, min(H_HI, base + dz))
-    return out
+    return {L: max(-MAX_CORR, min(MAX_CORR, -gain * (y * sr + x * sp)))
+            for L, (x, y) in LEG_XY.items()}
 
 
 # ------------------------------------------------------------------ storage
@@ -166,13 +177,15 @@ def do_calib_axes(settle, d=14.0):
 
     try:
         flat = hold(0.0, 0.0, "level")
-        # Raising the LEFT feet pushes the left side of the body DOWN,
-        # so this is body roll of -roll_cmd in the +left-up convention.
-        roll_cmd = -math.degrees(math.atan2(2 * d, LATERAL))
-        r_up = hold(d, 0.0, "left feet up")
+        # Extending the LEFT legs lifts the left side of the body, so the
+        # commanded body roll is POSITIVE in the +left-up convention. This
+        # carried a minus for a while; it cancelled correction()'s own sign
+        # error, so the loop moved the right way for the wrong reason.
+        roll_cmd = math.degrees(math.atan2(2 * d, LATERAL))
+        r_up = hold(d, 0.0, "left legs out")
         hold(0.0, 0.0, "back to level")
-        pitch_cmd = -math.degrees(math.atan2(2 * d, FOREAFT))
-        p_up = hold(0.0, d, "front feet up")
+        pitch_cmd = math.degrees(math.atan2(2 * d, FOREAFT))
+        p_up = hold(0.0, d, "front legs out")
         hold(0.0, 0.0, "back to level")
     finally:
         dog.relax()
@@ -223,9 +236,10 @@ def do_run(seconds, gain):
             roll, pitch = to_body(rp[0] - z_roll, rp[1] - z_pitch, inv)
             r = 0.0 if abs(roll) < DEADBAND else roll
             p = 0.0 if abs(pitch) < DEADBAND else pitch
-            want = correction(base, r, p, gain)
-            heights = {L: last[L] + max(-SLEW, min(SLEW, want[L] - last[L]))
-                       for L in want}
+            step = correction(r, p, gain)
+            heights = {L: max(H_LO, min(H_HI,
+                              last[L] + max(-SLEW, min(SLEW, step[L]))))
+                       for L in step}
             dog.move_to_pose(pose_for(heights), duration_s=0.12, steps=4)
             last = heights
             worst = max(worst, abs(roll) + abs(pitch))

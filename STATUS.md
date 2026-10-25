@@ -333,3 +333,67 @@ polyfuse and the input protection.
 This board is **Pi 4 Model B Rev 1.5**, so the early-Pi-4 e-marked-USB-C-cable bug does not
 apply; any sound cable will do. Verify with `vcgencmd get_throttled`: bits 0 and 2 must be
 gone, i.e. `0x50000` (history only) or `0x0`.
+
+## 2026-10-25 (night) — sim matched to the real dog; a real bug found in balance.py
+
+### Pi rail: fixed
+The cable swap worked completely. `vcgencmd get_throttled` reads **`0x0`** on all 30
+samples — not even the sticky history bits — and **zero** under-voltage messages in 4.5
+hours of uptime. A phone charger on an over-long USB lead was the whole problem, exactly
+as the arithmetic predicted.
+
+### The sim was a different robot; now it is this one
+`sim/robot.py` assumed "servo 90 is neutral" and carried its own `STAND` fitted by
+`find_stance.py`. Both were wrong — the real centres are 133/40/150/88/125/108/28/134/83/
+87/134/114, and gait's centre knee is −30° (its mechanical stop) against find_stance's
+−97.4°. It now imports `pi/gait.py` and inverts gait's own `to_logical`, so the sim cannot
+drift from the robot.
+
+| | before | after |
+|---|---|---|
+| mapping round-trip | — | **0 failures** |
+| stance foot vs hip | — | within **2 mm** |
+| stance height | — | **169.3 mm** vs 170 configured |
+| planted foot vs target | **192.6 mm** error | **18.3 mm** (the reach-clamped samples) |
+| hip asymmetry | smoothed away | FL/BL one-sided travel preserved |
+
+Two faults were in the way. The URDF's thigh lower limit was `0.0` rad, **20.9° tighter
+than the real servos**, so the sim clamped the back half of every stance stroke and the
+"planted" foot lifted 58 mm off the floor. And this URDF's **fore-aft runs opposite to the
+real dog's mounting**: commanding `ik(+u)` put the foot at exactly `−u` for every u, with
+the height exact. Every check in the module passed while that was wrong, because stance
+has u = 0 and −0 == 0. A regression check now measures whether a planted foot lands on its
+target — the check that would have caught it.
+
+**Still open:** with the kinematics right, the sim still walks backward 106 mm over six
+cycles and tilts 52°. That is dynamics, and it cannot be settled against the URDF's
+**unweighed** masses — 3.494 kg total, guessed, four links at 0.000 kg. **The dog needs
+weighing.**
+
+### balance.py had a structural bug, found with fake data
+Two sign errors cancelled each other, so the loop moved the right way for the wrong
+reason and no hardware test would have revealed it:
+- `tilt_heights`' docstring claimed "raising a FOOT lowers that corner". But h is depth
+  **below** the hip, so a bigger h **extends** the leg and lifts that corner. Measured:
+  +14 mm gives **+14.65°** of roll. `do_calib_axes` had negated its commanded angles
+  because of that docstring.
+- `correction()` computed dz as "how high the body sits at this leg" and then **added** it
+  to h, raising an already-high corner further.
+
+Underneath them sat a real fault. `correction()` returned `base + dz`, an absolute target.
+The attitude is a direct function of the four heights, so holding the body level against a
+standing lean needs the heights to **hold** an offset — and an absolute target cannot: the
+moment the tilt was nulled the target fell back to `base`, the offset was undone, and the
+lean came straight back. Against a 3.4/−2.1° lean it **oscillated between 1.8° and 3.7°
+forever**. `correction()` now returns an increment that `do_run` accumulates, which settles
+at **1.109°**, inside the 1.5° deadband, with a last-eight spread of **0.000**.
+
+`pi/test_balance_math.py` pins all of it down with no hardware: the geometry claim, that
+`do_calib_axes` recovers true body angles through a 131°-misaligned sensor, and that the
+incremental loop settles where the absolute one oscillates. Passes on the laptop and on
+the Pi.
+
+### Next
+1. `balance.py --zero` then `--calib-axes` on a flat floor, dog on its feet (~1 h, needs Saud).
+2. Weigh the dog and a single leg, then fix the URDF masses and re-check the sim's dynamics.
+3. Only then is training on the sim worth anything.
