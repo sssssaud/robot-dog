@@ -242,3 +242,57 @@ Procedure, in this order:
 - Bench PSU CC limit still needs setting.
 - `home.py --selfcheck` fails: `ch2: home target 100 outside its lock limits 0-62`.
 - `sim/robot.py` still carries the wrong-90 neutral assumption in `to_joint()`.
+
+## 2026-10-25 — IMU is trustworthy: repeatability passed, corrupted reads filtered
+
+**Three-stand repeatability passed**, dog on the floor on its own feet. Roll means
+−0.01 / +0.04 / +0.17, pitch +2.72 / +1.96 / +1.65, 60/60 samples every run. Run-to-run
+spread **0.18° roll / 1.07° pitch**, against the 179° spread of 2026-10-19 — so that
+garbage really was the loose `ch2` wire, nothing to do with the sensor or the math.
+Within a single hold the noise floor is **one quaternion LSB, 0.007°**: a still dog
+genuinely reads bit-stable, and a `spread 0.00` line is real, not stale data. Proven by
+sampling the raw sensors in the same loop — accel gave 66 and gyro 71 distinct values per
+100 samples, so the chip was never asleep.
+
+### The sign-pinning "fix" was a no-op
+`read_roll_pitch()` carried an `if qr < 0: negate all four` block credited with fixing the
+179° spread. It cannot have. `quat_to_roll_pitch` builds roll and pitch only from products
+of two components and from squares, so it is **already invariant under q → −q** — verified
+by arithmetic, output bit-identical with and without. Deleted, with a comment saying why so
+it does not come back.
+
+### What was actually wrong: 1-bit I2C corruption that mirrors the dog
+About **1% of reads** come back with a bit flipped in the quaternion's w byte —
+`qr = −1.00006`, i.e. 0xBFFF where 0x3FFF belongs — while x/y/z keep their true signs.
+That is **not** the antipode, so it mirrors the attitude: a true roll −0.615 / pitch +1.224
+reads as +0.616 / −1.224. On 3 of 299 samples that is 1.2° of roll and 2.5° of pitch error,
+which **clears `balance.py`'s 1.5° deadband** and would have commanded a spurious correction
+on roughly every 30th frame of the balance loop.
+
+Fixed with a **median of three reads** in `read_roll_pitch()`. Any single bad sample is
+dropped. Measured on hardware, same bus and same moment, unfiltered vs filtered:
+
+| | roll spread | pitch spread | outliers / 300 |
+|---|---|---|---|
+| unfiltered | 1.1333° | 2.5391° | 1 |
+| median-of-3 | 0.0000° | 0.0070° | **0** |
+
+The filter lands the reading on the quantization floor. Confirmed under servo load too —
+a fourth stand read roll +0.52 / pitch +2.34, spread 0.00/0.00, 60/60 samples, 0 misses.
+`pi/test_read_roll_pitch.py` checks it with a fake IMU and no hardware: a corrupt sample in
+any of the three positions is dropped, and the mirror only survives when all three are
+corrupt (which proves the test is sensitive).
+
+Cost: 60 I2C reads/s instead of 20 at the 20 Hz balance rate. Reads have never actually
+dropped — 0 misses in 600+ samples — so the median never falls back to averaging two.
+
+### Also settled
+- Ethernet cable physically pulled and verified: `eth0` gone, wlan0 (192.168.1.34) and
+  Tailscale (100.124.57.13) both up, routes clean.
+- The chip is a **BNO055 at 0x28**. `main.py` prints "BNO080" — a wrong label, harmless.
+
+### Open
+- `balance.py` is still **not calibrated**. Next: `--zero`, then `--calib-axes`.
+- Pi still logs under-voltage `0x50005` **while idle**, and it is the prime suspect for the
+  marginal I2C above. Its own 5 V/3 A supply plus a thick dedicated ground
+  (PCA9685 GND → PSU negative) is the fix, and it also unblocks the LiDAR/camera phase.

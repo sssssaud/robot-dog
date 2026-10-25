@@ -21,6 +21,7 @@ import signal
 import sys
 import time
 import math
+from statistics import median
 
 # ---- hardware libraries (installed via: uv add adafruit-circuitpython-servokit ...) ----
 try:
@@ -332,19 +333,34 @@ def quat_to_roll_pitch(qi, qj, qk, qr):
 
 
 def read_roll_pitch():
-    """Return (roll, pitch) in degrees, or None if the IMU isn't ready/calibrated."""
+    """Return (roll, pitch) in degrees, or None if the IMU isn't ready.
+
+    Median of three reads. About 1% of I2C reads come back with a bit flipped in
+    the quaternion's w byte (qr = -1.00006, 0xBFFF where 0x3FFF belongs) while
+    x/y/z keep their true signs. That is not the antipode, so it MIRRORS roll and
+    pitch: a true roll -0.615 / pitch +1.224 reads as +0.616 / -1.224. At 1-2.5 deg
+    that clears balance.py's deadband and would command a spurious correction.
+    A median drops any single bad sample; the raw accel/gyro are clean, so this is
+    the bus, not the sensor - suspect the Pi's under-voltage.
+
+    No sign-pinning here on purpose: quat_to_roll_pitch builds roll and pitch only
+    from products of two components and from squares, so it is already invariant
+    under q -> -q. The old `if qr < 0: negate` block was a proven no-op.
+    """
     if not imu_ready:
         return None
-    q = bno.quaternion
-    if q is None or None in q:
+    rp = []
+    for _ in range(3):
+        q = bno.quaternion
+        if q is None or None in q:
+            continue
+        qr, qi, qj, qk = q             # BNO055 reports (w, x, y, z)
+        rp.append(quat_to_roll_pitch(qi, qj, qk, qr))
+    if not rp:
         return None
-    qr, qi, qj, qk = q                 # BNO055 reports (w, x, y, z)
-    # q and -q are the SAME rotation, and the BNO055 flips between them. Left
-    # alone that inverts roll and pitch at random: a standing dog measured a
-    # 179 deg spread over 60 samples without moving. Pin the sign.
-    if qr < 0:
-        qr, qi, qj, qk = -qr, -qi, -qj, -qk
-    return quat_to_roll_pitch(qi, qj, qk, qr)
+    # ponytail: median of 2 averages them, so one bad read halves the error
+    # instead of vanishing. Reads have never actually dropped (0 misses in 600+).
+    return median(r for r, _ in rp), median(p for _, p in rp)
 
 
 GAIN = 1.2
