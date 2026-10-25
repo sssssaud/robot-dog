@@ -365,6 +365,49 @@ def foot_targets(phase, direction=+1, turn=False):
     """
     S, H, LFT = float(G["strideMm"]), float(G["standHeight"]), float(G["liftMm"])
     duty = float(G["duty"])
+
+    # Fore-aft weight shift. With the feet under the hips and the centre of mass
+    # at the body centre, the margin to the support triangle is EXACTLY 0.00 mm
+    # for all four swing legs - the dog is on a knife edge the instant a foot
+    # leaves the ground, which is why it has always needed a hand. Leaning the
+    # body sideways is the usual cure and is not available here: ch0 and ch6 sit
+    # on their limits, so `roll` is pinned at 0.
+    #
+    # Moving the body BACK over its feet buys margin for a FRONT swing leg and
+    # loses it for a REAR one, so the shift has to follow the swing schedule.
+    # A leg is airborne while (phase + phase_off) % 1 >= duty, which with
+    # phase_off = [.75, .25, 0, .5] gives the swing WINDOWS FL [0,.25),
+    # BR [.25,.5), FR [.5,.75), BL [.75,1) - front, rear, front, rear - whose
+    # MIDPOINTS are .125, .375, .625, .875. The shift has to peak at those
+    # midpoints, so it is sin(4*pi*phase), not cos: cos puts its extremes on
+    # the handovers at 0, .25, .5, .75, where a front and a rear leg trade
+    # places and want opposite shifts. That costs margin instead of buying it
+    # - measured, cos(4*pi*p) at A=20 made the worst margin -11.71 mm where
+    # doing nothing scored 0.00.
+    #
+    # Adding the same offset to every foot translates the body, so this needs
+    # only the thighs - no hip travel, which ch0 and ch6 do not have.
+    #
+    # MEASURED: this does not rescue the margin, and comShiftMm ships at 0.
+    # The limiting edge is always a DIAGONAL of the support triangle, and for a
+    # rectangular footprint with the mass at the body centre every diagonal
+    # passes through that centre - hence the exact 0.00 mm. Worse, the required
+    # direction FLIPS discontinuously at each handover: at phase .245 the front
+    # FL is still up and wants the body back, at .250 the rear BR is up and
+    # wants it forward. No smooth periodic shift can serve both, so the margin
+    # at every handover stays ~0 whatever the amplitude. A constant diagonal
+    # stance skew fails for the same reason (all four margins reduce to two
+    # diagonal sums, and lifting FL and lifting BR want opposite signs of the
+    # same sum - both skew directions measured -12.33 mm at 20 mm). Raising
+    # duty to open a four-footed window is worse still (-10.08 mm at .80,
+    # -25.02 at .90) because the longer stance leaves the planted feet at more
+    # extreme positions when one lifts.
+    #
+    # The knob stays because a static margin ignores momentum and the real dog
+    # may yet use it; the conclusion is that this gait is geometrically
+    # marginal and needs the IMU loop, not a different gait.
+    shift = float(G.get("comShiftMm", 0.0)) * math.sin(4.0 * math.pi * (phase % 1.0))
+
     out = []
     for L in range(4):
         p = (phase + phase_off(L)) % 1.0
@@ -374,7 +417,8 @@ def foot_targets(phase, direction=+1, turn=False):
         else:                             # in the air: back to the front, lifted
             t = (p - duty) / (1.0 - duty)
             u, h, air = -S / 2 + S * t, H - LFT * math.sin(math.pi * t), True
-        out.append((u * d, h, air))
+        # shift is a body translation, so it is not flipped per leg like u is
+        out.append((u * d + shift, h, air))
     return out
 
 

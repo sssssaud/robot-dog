@@ -16,6 +16,7 @@
   "duty": 0.75,
   "samples": 48,
   "standHeight": 170.0,
-  "strideMm": 200.0,
-  "liftMm": 30.0
+  "strideMm": 140.0,
+  "liftMm": 30.0,
+  "comShiftMm": 0.0
 }
