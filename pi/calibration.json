@@ -6,7 +6,7 @@
       "trim": 0,
       "invert": true,
       "min": 118,
-      "max": 148,
+      "max": 133,
       "center": 133
     },
     {
@@ -24,8 +24,8 @@
       "trim": 0,
       "invert": false,
       "min": 4,
-      "max": 166,
-      "center": 166
+      "max": 150,
+      "center": 150
     },
     {
       "ch": 3,
@@ -34,7 +34,7 @@
       "invert": true,
       "min": 71,
       "max": 101,
-      "center": 86
+      "center": 88
     },
     {
       "ch": 4,
@@ -51,8 +51,8 @@
       "trim": 0,
       "invert": true,
       "min": 0,
-      "max": 119,
-      "center": 119
+      "max": 108,
+      "center": 108
     },
     {
       "ch": 6,
@@ -61,7 +61,7 @@
       "invert": true,
       "min": 0,
       "max": 29,
-      "center": 14
+      "center": 28
     },
     {
       "ch": 7,
@@ -70,16 +70,16 @@
       "invert": false,
       "min": 0,
       "max": 180,
-      "center": 147
+      "center": 134
     },
     {
       "ch": 8,
       "name": "BL_LOW",
       "trim": 0,
       "invert": false,
-      "min": 0,
-      "max": 104,
-      "center": 104
+      "min": 2,
+      "max": 83,
+      "center": 83
     },
     {
       "ch": 9,
@@ -97,16 +97,16 @@
       "invert": true,
       "min": 0,
       "max": 180,
-      "center": 147
+      "center": 134
     },
     {
       "ch": 11,
       "name": "BR_LOW",
       "trim": 0,
       "invert": true,
-      "min": 13,
-      "max": 121,
-      "center": 121
+      "min": 0,
+      "max": 114,
+      "center": 114
     }
   ]
 }

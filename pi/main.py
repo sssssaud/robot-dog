@@ -339,6 +339,11 @@ def read_roll_pitch():
     if q is None or None in q:
         return None
     qr, qi, qj, qk = q                 # BNO055 reports (w, x, y, z)
+    # q and -q are the SAME rotation, and the BNO055 flips between them. Left
+    # alone that inverts roll and pitch at random: a standing dog measured a
+    # 179 deg spread over 60 samples without moving. Pin the sign.
+    if qr < 0:
+        qr, qi, qj, qk = -qr, -qi, -qj, -qk
     return quat_to_roll_pitch(qi, qj, qk, qr)
 
 

@@ -1,7 +1,7 @@
 {
   "stepLen": 7.0,
   "lift": 40.0,
-  "roll": 14.0,
+  "roll": 0.0,
   "standPitch": -7.0,
   "standKnee": 0.0,
   "tPhase": 0.28,
@@ -11,8 +11,11 @@
     1,
     1
   ],
-  "swingWindow": 66.0,
+  "swingWindow": 28.0,
   "cycleHz": 0.6,
   "duty": 0.75,
-  "samples": 48
+  "samples": 48,
+  "standHeight": 170.0,
+  "strideMm": 200.0,
+  "liftMm": 30.0
 }

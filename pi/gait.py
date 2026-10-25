@@ -90,6 +90,10 @@ G = {
     # leg wrong and it fights the other three: the gait runs clean and the dog
     # walks in place.
     "swingSign": [1, 1, 1, 1],
+    # ---- IK gait (see ik_pose). Foot targets in mm, not joint degrees. ----
+    "standHeight": 160.0,  # hip to foot, mm. 200 = straight leg, so this is the crouch
+    "strideMm":    120.0,  # how far the foot travels fore-aft per cycle, mm
+    "liftMm":       30.0,  # how high the foot clears the ground in swing, mm
 }
 _cfg = HERE / "gait.json"
 
@@ -293,6 +297,117 @@ def leg_phase(phase):
     return out
 
 
+# ------------------------------------------------------------ foot-space (IK)
+#
+# Everything above drives JOINT angles: the thigh sweeps a fixed arc at a fixed
+# knee angle. Two things follow from that and both are visible on the hardware.
+# A "stance" is just every joint parked on its own centre, which on this dog is
+# a 97%-extended leg with the knee resting on its mechanical stop - no crouch,
+# no leverage. And because the thigh sweeps an arc, a planted foot is lowest at
+# mid-stance, so the body rises at both ends of every step: ~31 mm at a 66 deg
+# window.
+#
+# Driving FOOT POSITION instead removes both. The foot gets a target (u, h) and
+# the knee and thigh are solved together, so the stance is a real crouch and the
+# stance sweep is a straight line at constant height - zero bob, measured. It
+# also makes stride a distance in mm instead of an angle whose reach depends on
+# how extended the leg happens to be.
+#
+# The leg->servo mapping below is DERIVED, not dialled in:
+#   * joints are direct-drive, so 1 logical degree = 1 physical degree
+#   * every knee's centre sits on its own max, and lift reaches down by
+#     SUBTRACTING from centre - which fixes the direction: centre is the
+#     straightest the knee goes, and the URDF's straightest is -30 deg
+#   * a foot under its hip needs knee = -2 x thigh, so thigh = +15 deg
+#   * legs hang vertical at rest, so hip roll = 0
+#   * the thigh signs are swingSign NEGATED. swingSign was measured on the real
+#     dog (FL runs backwards - that was the walk-on-the-spot bug), and it says
+#     which way the LOGICAL angle must move to throw a foot forward; a positive
+#     PHYSICAL thigh angle moves the foot backward here, so the two are opposite.
+
+FEMUR = 100.0   # mm, urdf knee origin
+TIBIA = 100.0   # mm, urdf foot origin
+STAND = {"hip": 0.0, "upp": 15.0, "low": -30.0}     # physical angle at centre
+ROLE = ("hip", "upp", "low")
+
+
+def sign_of(ch):
+    """Which way a rising logical angle moves that joint, physically."""
+    if ch % 3 == 1:                       # thigh: swingSign, negated
+        return -G["swingSign"][ch // 3]
+    return 1                              # hip and knee
+
+
+def ik(u, h):
+    """Foot target -> (thigh, knee) physical degrees.
+
+    u is how far forward of the hip the foot sits, h how far below it, both mm.
+    Out-of-reach targets come back clamped to the straightest the leg can do
+    rather than raising, so a bad gait parameter sags the stance instead of
+    throwing an exception mid-stride.
+    """
+    c = (u * u + h * h - FEMUR * FEMUR - TIBIA * TIBIA) / (2 * FEMUR * TIBIA)
+    k = -math.acos(max(-1.0, min(1.0, c)))           # knee folds backward
+    a = math.atan2(u, h) - math.atan2(TIBIA * math.sin(k), FEMUR + TIBIA * math.cos(k))
+    return math.degrees(a), math.degrees(k)
+
+
+def to_logical(ch, physical):
+    """Physical joint degrees -> the logical angle main.set_servo() wants."""
+    return NEUTRAL[ch] + sign_of(ch) * (physical - STAND[ROLE[ch % 3]])
+
+
+def foot_targets(phase, direction=+1, turn=False):
+    """Per-leg (u, h) foot target, mm, plus which feet are in the air.
+
+    Stance is a straight line at constant h - that is what kills the bob.
+    Swing lifts the foot on a sine and carries it back to the front.
+    """
+    S, H, LFT = float(G["strideMm"]), float(G["standHeight"]), float(G["liftMm"])
+    duty = float(G["duty"])
+    out = []
+    for L in range(4):
+        p = (phase + phase_off(L)) % 1.0
+        d = -direction if (turn and L in LEFT_LEGS) else direction
+        if p < duty:                      # planted: foot travels back, body rides forward
+            u, h, air = (S / 2) * (1 - 2 * (p / duty)), H, False
+        else:                             # in the air: back to the front, lifted
+            t = (p - duty) / (1.0 - duty)
+            u, h, air = -S / 2 + S * t, H - LFT * math.sin(math.pi * t), True
+        out.append((u * d, h, air))
+    return out
+
+
+def ik_pose(phase, direction=+1, turn=False):
+    """The 12-angle pose for one point in the cycle, solved in foot space."""
+    pose = list(NEUTRAL)
+    ln = -float(G["roll"]) * math.cos(2.0 * math.pi * (phase % 1.0))
+    for L, (u, h, _air) in enumerate(foot_targets(phase, direction, turn)):
+        hip, upp, low = LEG_CH[L]
+        a, k = ik(u, h)
+        pose[hip] = _clamp(NEUTRAL[hip] + ln, hip)
+        pose[upp] = _clamp(to_logical(upp, a), upp)
+        pose[low] = _clamp(to_logical(low, k), low)
+    return pose
+
+
+def ik_stance():
+    """Feet straight under the hips at standHeight. No lean, nothing lifted."""
+    pose = list(NEUTRAL)
+    a, k = ik(0.0, float(G["standHeight"]))
+    for L in range(4):
+        hip, upp, low = LEG_CH[L]
+        pose[hip] = _clamp(NEUTRAL[hip], hip)
+        pose[upp] = _clamp(to_logical(upp, a), upp)
+        pose[low] = _clamp(to_logical(low, k), low)
+    return pose
+
+
+def ik_air(phase):
+    """Which legs are in the air - for a UI, and for the self-check."""
+    return [L for L, (_u, _h, air) in enumerate(foot_targets(phase)) if air]
+
+
 # ---------------------------------------------------------------- self-check
 
 def check():
@@ -418,6 +533,93 @@ def check():
               + " ".join(f"{k}{v}" for k, v in sorted(air.items()))
               + f" samples of {len(samp)}")
 
+    # ---- IK foot-space gait --------------------------------------------------
+    H, S, LFT = float(G["standHeight"]), float(G["strideMm"]), float(G["liftMm"])
+    reach = FEMUR + TIBIA
+
+    def fk(a, k):
+        """(thigh, knee) physical degrees -> (u, h) mm. The inverse of ik()."""
+        ar, kr = math.radians(a), math.radians(a + k)
+        return (FEMUR * math.sin(ar) + TIBIA * math.sin(kr),
+                FEMUR * math.cos(ar) + TIBIA * math.cos(kr))
+
+    st_a, st_k = ik(0.0, H)
+    su, sh = fk(st_a, st_k)
+    print(f"  info ik stance h {H:g}mm ({100 * H / reach:.0f}% extended)"
+          f"  thigh {st_a:+.1f} knee {st_k:+.1f}"
+          f"  -> foot ({su:+.1f},{sh:.1f})mm"
+          f"  stride {S:g}mm lift {LFT:g}mm")
+
+    if math.hypot(S / 2, H) > reach - 1:
+        fails.append(f"ik: half a {S:g}mm stride at h {H:g} needs "
+                     f"{math.hypot(S/2, H):.0f}mm of a {reach:.0f}mm leg - out of reach")
+
+    # The whole point of foot space: a planted foot holds ONE height all through
+    # stance. If this drifts the body bobs, which is what the joint gait did.
+    planted, lifted = [], []
+    rt_bad = None
+    for n in range(97):
+        for u, h, air in foot_targets(n / 96.0):
+            a, k = ik(u, h)
+            gu, gh = fk(a, k)
+            if rt_bad is None and (abs(gu - u) > 0.5 or abs(gh - h) > 0.5):
+                rt_bad = f"({u:.0f},{h:.0f}) came back ({gu:.0f},{gh:.0f})"
+            (lifted if air else planted).append(gh)
+    if rt_bad:
+        fails.append("ik: foot target not reachable - " + rt_bad)
+    if planted:
+        bob = max(planted) - min(planted)
+        if bob > 1.0:
+            fails.append(f"ik: planted foot moves {bob:.1f}mm vertically through stance"
+                         f" - lower standHeight or shorten strideMm")
+        else:
+            print(f"  ok   ik stance flat: planted foot within {bob:.2f}mm "
+                  f"over {len(planted)} samples")
+    if lifted:
+        print(f"  ok   ik swing clears {H - min(lifted):.0f}mm (liftMm {LFT:g})")
+
+    worst = max(len(ik_air(n / 64.0)) for n in range(64))
+    if worst > 1:
+        fails.append(f"ik: {worst} feet off the ground at once (duty {G['duty']:g})")
+
+    for n in range(64):
+        pz = ik_pose(n / 64.0)
+        bad = [i for i, v in enumerate(pz)
+               if not LIMIT[i][0] - 1e-6 <= v <= LIMIT[i][1] + 1e-6]
+        if bad:
+            fails.append(f"ik/{n/64:.3f}: channels {bad} out of range")
+            break
+        offs = [round(pz[LEG_CH[L][0]] - NEUTRAL[LEG_CH[L][0]], 6) for L in range(4)]
+        if len(set(offs)) != 1:
+            fails.append(f"ik/{n/64:.3f}: hips splayed {offs}, not one body lean")
+            break
+
+    # Every leg must drag the body the SAME way - that is the swingSign bug, and
+    # this is the check that catches it. Comparing the four legs at one instant
+    # would be wrong: a crawl phase-offsets them on purpose, so their feet are
+    # meant to sit at different points. What has to agree is the DIRECTION each
+    # foot travels during its own stance.
+    sweeps = []
+    for L in range(4):
+        own = [foot_targets((n / 240.0 - phase_off(L)) % 1.0)[L][0] for n in range(181)]
+        own = own[:int(180 * float(G["duty"]))]           # that leg's stance only
+        sweeps.append(own[-1] - own[0])
+    if not (all(d < -2 for d in sweeps) or all(d > 2 for d in sweeps)):
+        fails.append("ik: legs sweep opposite ways through stance, so they fight - "
+                     + " ".join(f"{NAME[L]}{sweeps[L]:+.0f}" for L in range(4)))
+    else:
+        print("  ok   ik stance sweep agrees on all four: "
+              + " ".join(f"{NAME[L]}{sweeps[L]:+.0f}" for L in range(4)) + "mm")
+
+    seen = {}
+    for n in range(64):
+        for L in ik_air(n / 64.0):
+            seen[NAME[L]] = seen.get(NAME[L], 0) + 1
+    if set(seen) != set(NAME.values()):
+        fails.append(f"ik: only {sorted(seen)} ever leave the ground")
+    else:
+        print("  ok   ik all four swing: " + " ".join(f"{k}{v}" for k, v in sorted(seen.items())))
+
     print(f"\nFAILURES: {len(fails)}")
     for f in fails:
         print("  FAIL", f)
@@ -530,7 +732,7 @@ def stream(dog, ctl=CTL, log=print, max_cycles=None, idle_relax=60.0,
             if dd == 0:
                 if standing is not True:
                     log("easing to stance")
-                    dog.move_to_pose(traj_stance(), duration_s=1.0, steps=30)
+                    dog.move_to_pose(ik_stance(), duration_s=1.0, steps=30)
                     phase, standing, limp = 0.0, True, False
                     idle_since = time.monotonic()
                 if not limp and time.monotonic() - idle_since > idle_relax:
@@ -543,7 +745,7 @@ def stream(dog, ctl=CTL, log=print, max_cycles=None, idle_relax=60.0,
                 continue
 
             if standing is not True and standing is not False:
-                dog.move_to_pose(traj_stance(), duration_s=1.5, steps=45)
+                ease_in(dog, log)      # first entry: centres first, then stance
             standing, limp = False, False
             idle_since = time.monotonic()
 
@@ -556,7 +758,7 @@ def stream(dog, ctl=CTL, log=print, max_cycles=None, idle_relax=60.0,
             # browns the Pi out shows up here as Errno 5 - transient if the
             # supply recovers, permanent if it does not.
             try:
-                pose = pose_at(phase, dd, tt)
+                pose = ik_pose(phase, dd, tt)
                 for ch in range(12):
                     dog.set_servo(ch, pose[ch])
                     dog.current_angle[ch] = pose[ch]
@@ -599,7 +801,7 @@ def stream(dog, ctl=CTL, log=print, max_cycles=None, idle_relax=60.0,
         if reason != "bus":
             log("returning to stance")
             try:
-                dog.move_to_pose(traj_stance(), duration_s=1.0, steps=30)
+                dog.move_to_pose(ik_stance(), duration_s=1.0, steps=30)
             except OSError as e:
                 log("could not return to stance:", e)
         if late:
@@ -649,13 +851,129 @@ def stand(seconds=10.0):
     # with, and its stance is the thigh bases. stance() adds standPitch, which
     # was tuned for the old one-sided crawl - holding one pose and walking from
     # a different one puts every thigh 7 deg out at the hand-off.
-    print(f"easing to stance, holding {seconds:.0f}s, then going limp")
+    print(f"centres -> stance, holding {seconds:.0f}s, then going limp")
     try:
-        dog.move_to_pose(traj_stance(), duration_s=1.5, steps=45)
+        ease_in(dog)
         time.sleep(seconds)
     except KeyboardInterrupt:
         print("interrupted")
     finally:
+        _shutdown(dog)
+
+
+def center(seconds=10.0):
+    """Drive every joint to its calibrated centre, hold, then cut PWM.
+
+    The centres are the one pose this dog is known to hold: every knee sits on
+    its mechanical stop there, so the structure carries the body and the servos
+    hold almost nothing. Same bounded-hold rule as stand() - energised is never
+    a resting state.
+    """
+    import main as dog
+    dog.setup(center=False)
+    print(f"-> centres, holding {seconds:.0f}s, then going limp")
+    try:
+        dog.move_to_pose(list(NEUTRAL), duration_s=1.5, steps=45)
+        time.sleep(seconds)
+    except KeyboardInterrupt:
+        print("interrupted")
+    finally:
+        _shutdown(dog)
+
+
+FRONT_CH = (0, 1, 2, 3, 4, 5)
+REAR_CH = (6, 7, 8, 9, 10, 11)
+
+
+def ramp(dog, targets, duration_s=1.2, steps=36):
+    """Interpolate only the channels in `targets` ({ch: angle}).
+
+    move_to_pose drives all twelve. Standing one end at a time needs half of
+    them to hold still, and they do by themselves: the PCA9685 repeats its last
+    pulse until it is told otherwise.
+    """
+    start = {ch: dog.current_angle[ch] for ch in targets}
+    for s in range(1, steps + 1):
+        t = s / steps
+        for ch, end in targets.items():
+            dog.set_servo(ch, int(start[ch] + (end - start[ch]) * t))
+        time.sleep(duration_s / steps)
+    for ch, end in targets.items():
+        dog.current_angle[ch] = end
+
+
+def ease_in(dog, log=print, settle=0.8, lie=145.0):
+    """Limp -> centres -> back end -> front end, the way a real dog gets up.
+
+    Three reasons it is not one move:
+      - the legs are hanging limp, so the FIRST move is a snap from wherever
+        gravity left them. The centres absorb it - a pose this dog is
+        calibrated for and has held before.
+      - standing both ends at once asks all twelve servos for their peak
+        current in the same instant, which is exactly what the supply could
+        not give. One end at a time halves that.
+      - it is how the animal does it, which is what was asked for.
+
+    The lying stage exists because the centres are the TALLEST the dog gets
+    (193 mm, legs nearly straight). Going centres -> stance is going *down*,
+    so raising the back end first only made the front look like it rose.
+    Dropping both ends first gives the back something to rise from.
+    """
+    stance = ik_stance()
+    keep = G["standHeight"]
+    G["standHeight"] = lie
+    low = ik_stance()
+    G["standHeight"] = keep
+
+    log("1/4 easing to centres")
+    dog.move_to_pose(list(NEUTRAL), duration_s=1.5, steps=45)
+    time.sleep(settle)
+    log(f"2/4 lying down ({lie:.0f} mm)")
+    dog.move_to_pose(low, duration_s=1.5, steps=45)
+    time.sleep(settle)
+    log(f"3/4 back end up ({lie:.0f} -> {keep:.0f} mm)")
+    ramp(dog, {ch: stance[ch] for ch in REAR_CH})
+    time.sleep(settle)
+    log(f"4/4 front end up ({lie:.0f} -> {keep:.0f} mm)")
+    ramp(dog, {ch: stance[ch] for ch in FRONT_CH})
+
+
+def height_scan(hi=190.0, lo=155.0, step=5.0, hold=3.5):
+    """Walk standHeight down a step at a time and hold, to find where the dog
+    stops carrying itself.
+
+    Crouching costs torque, it does not save it. With the foot under the hip the
+    load line runs through the hip, so the hip carries almost no moment - but
+    the knee sits off that line, and the further it sits the more torque it
+    holds. Going 193 -> 160 mm more than doubles the knee's moment arm. At the
+    centres the knee rests on its mechanical stop and the structure takes the
+    load instead, which is why the dog stands there and sagged at 160.
+
+    So the usable height is whatever the servos can actually hold, and that is
+    measured, not calculated: this prints each height as it reaches it, and you
+    say where it gave up.
+    """
+    import main as dog
+    dog.setup(center=False)
+    reload_cfg()
+    keep = G["standHeight"]
+    try:
+        G["standHeight"] = hi
+        ease_in(dog)
+        h = hi
+        while h >= lo - 1e-9:
+            G["standHeight"] = h
+            a, k = ik(0.0, h)
+            arm = abs(FEMUR * math.sin(math.radians(a)))
+            print(f"  h {h:5.0f} mm   thigh {a:+5.1f}  knee {k:+6.1f}  "
+                  f"knee arm {arm:4.1f} mm  ({arm / 26.2:.2f}x of the centres)")
+            dog.move_to_pose(ik_stance(), duration_s=0.8, steps=24)
+            time.sleep(hold)
+            h -= step
+    except KeyboardInterrupt:
+        print("interrupted")
+    finally:
+        G["standHeight"] = keep
         _shutdown(dog)
 
 
@@ -707,6 +1025,10 @@ def main():
                     help="hold the walking stance SEC seconds (default 10), then go limp")
     ap.add_argument("--traj", type=float, metavar="CYCLES", nargs="?", const=4.0,
                     help="continuous trajectory gait for CYCLES cycles (default 4)")
+    ap.add_argument("--center", type=float, metavar="SEC", nargs="?", const=10.0,
+                    help="hold the calibrated centres SEC seconds (default 10), then go limp")
+    ap.add_argument("--heightscan", action="store_true",
+                    help="step standHeight down and hold, to find what it can carry")
     ap.add_argument("--headroom", action="store_true",
                     help="show what is pinning each gait parameter, then exit")
     a = ap.parse_args()
@@ -728,6 +1050,14 @@ def main():
     if a.headroom:
         print("gait params:", G, "\n")
         headroom()
+        return
+
+    if a.center is not None:
+        center(a.center)
+        return
+
+    if a.heightscan:
+        height_scan()
         return
 
     if a.traj is not None:

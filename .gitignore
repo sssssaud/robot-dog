@@ -21,3 +21,9 @@ __pycache__/
 
 # Hand-made backup copies (e.g. gait.py.bak.pre-traj); keep them local
 *.bak.*
+
+# secrets (never commit)
+secrets.json
+*.key
+*.pem
+credentials/
