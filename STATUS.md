@@ -306,3 +306,30 @@ dropped — 0 misses in 600+ samples — so the median never falls back to avera
   supply rating and the USB-C cable — because an undersized or lossy lead is the usual cause
   on a Pi 4 (it trips below ~4.63 V). Fix it before the LiDAR/camera go back on, not because
   they cause it.
+
+### Cause found — phone charger on an over-long USB cable (Saud, 2026-10-25)
+Saud confirmed the Pi runs off a **phone charger / generic USB adapter** with a USB power
+cable **longer than normal**. That is the whole explanation, and no load test is needed.
+
+Drop in a cable is current × resistance. Thin USB cable (28 AWG) runs about 0.2 Ω per metre
+per conductor, so a 2 m lead is ~0.8 Ω round trip. The Pi 4 draws roughly 0.6–1 A at idle:
+
+| | drop | arrives at the Pi |
+|---|---|---|
+| 2 m thin cable @ 1 A | 0.8 V | 5.1 − 0.8 = **4.3 V** |
+| 2 m thin cable @ 0.6 A | 0.5 V | 5.1 − 0.5 = **4.6 V** |
+| 1 m thick cable @ 1 A | 0.1 V | **5.0 V** |
+
+The trip point is 4.63 V, so the long thin lead **on its own** accounts for the whole symptom.
+The charger is the second factor: most do 5 V at 2–2.4 A where the Pi 4 wants **3 A**, and they
+sag on a load step. That matches the burst pattern exactly — the rail dips when the CPU ramps
+off its 600 MHz idle floor, then recovers once it settles.
+
+**Fix, cheapest first:** (1) swap in the shortest, thickest USB-C cable on hand — free, and may
+be sufficient on its own; (2) if it still trips, a proper **5 V/3 A USB-C supply** with a short
+captive lead. Do **not** feed the Pi from the bench PSU's 5 V GPIO pins — that bypasses the
+polyfuse and the input protection.
+
+This board is **Pi 4 Model B Rev 1.5**, so the early-Pi-4 e-marked-USB-C-cable bug does not
+apply; any sound cable will do. Verify with `vcgencmd get_throttled`: bits 0 and 2 must be
+gone, i.e. `0x50000` (history only) or `0x0`.
