@@ -294,5 +294,15 @@ dropped — 0 misses in 600+ samples — so the median never falls back to avera
 ### Open
 - `balance.py` is still **not calibrated**. Next: `--zero`, then `--calib-axes`.
 - Pi still logs under-voltage `0x50005` **while idle**, and it is the prime suspect for the
-  marginal I2C above. Its own 5 V/3 A supply plus a thick dedicated ground
-  (PCA9685 GND → PSU negative) is the fix, and it also unblocks the LiDAR/camera phase.
+  marginal I2C above. Measured properly 2026-10-25 with **nothing attached** — no
+  `/dev/ttyUSB*` so the LiDAR is unplugged, `No cameras available` so the camera is unplugged,
+  `lsusb` showing only root hubs, load average 0.07, ARM clock at its 600 MHz idle floor.
+  Sampled at 1 Hz for 30 s it trips in **bursts**: under-voltage live in 4 of 30 samples, with
+  the kernel logging `Undervoltage detected!` → `Voltage normalised` every 30–40 s for about
+  6 s at a time. So this is **the Pi's own 5 V input** — not the servos (separate bench PSU)
+  and not the sensors (neither is connected). Earlier notes framed it as the camera/LiDAR
+  phase overloading a shared rail; that was wrong, and the truth is worse: the Pi cannot hold
+  its rail while bare. **Next step is physical, not software:** identify what feeds the Pi —
+  supply rating and the USB-C cable — because an undersized or lossy lead is the usual cause
+  on a Pi 4 (it trips below ~4.63 V). Fix it before the LiDAR/camera go back on, not because
+  they cause it.
