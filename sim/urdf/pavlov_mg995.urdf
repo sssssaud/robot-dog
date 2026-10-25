@@ -528,7 +528,7 @@
 
   <joint name="hip2_fl" type="revolute">
     <axis xyz="0.000 1.000 0.000"/>
-    <limit effort="1.0" lower="0.00000" upper="2.35619" velocity="6.0"/>
+    <limit effort="1.0" lower="-0.78540" upper="2.35619" velocity="6.0"/>
     <parent link="hip_fl_link"/>
     <child  link="femur_fl_link"/>
     <origin xyz="0.00000 0.03559 0.00000"/>
@@ -536,7 +536,7 @@
 
   <joint name="hip2_fr" type="revolute">
     <axis xyz="0.000 1.000 0.000"/>
-    <limit effort="1.0" lower="0.00000" upper="2.35619" velocity="6.0"/>
+    <limit effort="1.0" lower="-0.78540" upper="2.35619" velocity="6.0"/>
     <parent link="hip_fr_link"/>
     <child  link="femur_fr_link"/>
     <origin xyz="0.00000 -0.03559 0.00000"/>
@@ -544,7 +544,7 @@
 
   <joint name="hip2_bl" type="revolute">
     <axis xyz="0.000 1.000 0.000"/>
-    <limit effort="1.0" lower="0.00000" upper="2.35619" velocity="6.0"/>
+    <limit effort="1.0" lower="-0.78540" upper="2.35619" velocity="6.0"/>
     <parent link="hip_bl_link"/>
     <child  link="femur_bl_link"/>
     <origin xyz="0.00000 0.03559 0.00000"/>
@@ -552,7 +552,7 @@
 
   <joint name="hip2_br" type="revolute">
     <axis xyz="0.000 1.000 0.000"/>
-    <limit effort="1.0" lower="0.00000" upper="2.35619" velocity="6.0"/>
+    <limit effort="1.0" lower="-0.78540" upper="2.35619" velocity="6.0"/>
     <parent link="hip_br_link"/>
     <child  link="femur_br_link"/>
     <origin xyz="0.00000 -0.03559 0.00000"/>

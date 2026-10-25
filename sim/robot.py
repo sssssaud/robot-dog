@@ -49,6 +49,33 @@ def physical(ch, logical):
     return gait.STAND[gait.ROLE[ch % 3]] + gait.sign_of(ch) * (logical - gait.NEUTRAL[ch])
 
 
+def urdf_thigh(a_deg, k_deg):
+    """Reflect a thigh angle about the vertical through the hip.
+
+    This URDF's fore-aft runs opposite to the real dog's mounting: a thigh
+    angle that throws the foot FORWARD on the robot throws it BACKWARD here.
+    Measured directly, body bolted to the world - commanding ik(+u) put the
+    foot at -u for every u, with the height exact:
+
+        want_u   ik(+u) measured   ik(-u) measured
+         +80.0      u -80.0           u +80.0
+         +40.0      u -40.0           u +40.0
+           0.0      u   0.0           u   0.0     <- why stance alone looked fine
+         -40.0      u +40.0           u -40.0
+
+    So the sim must be driven with ik(-u, h). ik(-u, h) returns the SAME knee
+    (its cosine rule depends on u squared) and a thigh of -atan2(u,h) - B,
+    which equals -2B - a. At stance that is a no-op, so the stance geometry
+    this module already verifies is untouched.
+
+    The fix belongs here, not in gait.py: gait drives the real dog forward
+    correctly, so it is the URDF that disagrees with the robot.
+    """
+    k = math.radians(k_deg)
+    B = math.atan2(gait.TIBIA * math.sin(k), gait.FEMUR + gait.TIBIA * math.cos(k))
+    return -2.0 * math.degrees(B) - a_deg
+
+
 def _servo_limits():
     """Per-channel (lo, hi) in physical degrees, from the real calibration."""
     cal = json.loads((ROOT / "pi" / "calibration.json").read_text())
@@ -89,7 +116,11 @@ class SimDog:
         for ch, deg in enumerate(pose):
             idx, _ulo, _uhi, force, vel = self.joint[CH2JOINT[ch]]
             lo, hi = self.limits(ch)
-            a = max(lo, min(hi, math.radians(physical(ch, deg))))
+            ph = physical(ch, deg)
+            if ch % 3 == 1:                       # thigh: mirror fore-aft
+                knee_ch = ch + 1
+                ph = urdf_thigh(ph, physical(knee_ch, pose[knee_ch]))
+            a = max(lo, min(hi, math.radians(ph)))
             # Servos are position devices with a torque ceiling, not torque
             # sources - force is the MG995 stall limit from the URDF (1.0 Nm).
             p.setJointMotorControl2(self.body, idx, p.POSITION_CONTROL,
@@ -165,6 +196,43 @@ def _check():
     if clamped:
         print(f"  e.g. {clamped[:3]}  (stride {S} mm at h {H} mm asks for more "
               f"reach than the leg has - the real dog clamps here too)")
+
+    # 3c. Does a planted foot actually LAND on its target? Every other check
+    #     here passed while the fore-aft was mirrored, because at stance u = 0
+    #     and -0 == 0. Only a non-zero u exposes it.
+    import pybullet as _p
+    _p.connect(_p.DIRECT)
+    fixed = _p.loadURDF(str(URDF), [0, 0, 0.5], useFixedBase=True)
+    jn, ln = {}, {}
+    for i in range(_p.getNumJoints(fixed)):
+        ji = _p.getJointInfo(fixed, i)
+        if ji[2] == _p.JOINT_REVOLUTE:
+            jn[ji[1].decode()] = i
+        ln[ji[12].decode()] = i
+    worst_u = worst_h = 0.0
+    for n in range(int(gait.G["samples"])):
+        ph = n / float(gait.G["samples"])
+        pose = gait.ik_pose(ph)
+        for ch, deg in enumerate(pose):
+            v = physical(ch, deg)
+            if ch % 3 == 1:
+                v = urdf_thigh(v, physical(ch + 1, pose[ch + 1]))
+            _p.resetJointState(fixed, jn[CH2JOINT[ch]], math.radians(v))
+        cu, chh, air = gait.foot_targets(ph)[0]
+        if air:
+            continue
+        hp = _p.getLinkState(fixed, ln["hip_fl_link"])[0]
+        pos, orn = _p.getLinkState(fixed, ln["tibia_fl_link"])[:2]
+        f = _p.multiplyTransforms(pos, orn, (0, 0, -gait.TIBIA / 1000.0), (0, 0, 0, 1))[0]
+        worst_u = max(worst_u, abs((f[0] - hp[0]) * 1000 - cu))
+        worst_h = max(worst_h, abs((hp[2] - f[2]) * 1000 - chh))
+    _p.disconnect()
+    print(f"planted foot vs target: max u error {worst_u:.1f} mm, h error {worst_h:.2f} mm")
+    # 20 mm of slack covers the two reach-clamped samples; a mirrored fore-aft
+    # shows up here as ~190 mm, so this is a wide gate that still catches it.
+    if worst_u > 20.0 or worst_h > 6.0:
+        print("FAIL planted foot does not reach its target")
+        fails += 1
 
     # 4. The asymmetry has to survive into the sim, not be smoothed away.
     one_sided = [ch for ch in (0, 3, 6, 9)
