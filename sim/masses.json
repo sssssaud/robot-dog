@@ -1,0 +1,31 @@
+{
+  "_why": "The URDF's masses were never weighed. Until the dog goes on a scale these are ESTIMATES, built from the parts list below. Edit the kg values and run `python sim/set_masses.py` to push them into the URDF - do not hand-edit the URDF.",
+  "_measured": false,
+  "_as_built": "no battery, no LiDAR, no camera (2026-10-25)",
+
+  "body_kg": 0.95,
+  "_body_breakdown": {
+    "printed_shell_estimate": 0.79,
+    "raspberry_pi_4b": 0.046,
+    "pca9685": 0.010,
+    "bno055_breakout": 0.003,
+    "wiring_and_fasteners": 0.10,
+    "_note": "URDF said 2.000 kg. The body box is 260x160x90 mm = 3744 cm3; 2.0 kg of PLA at 1.24 g/cm3 would be ~40% solid, which is far denser than a normal 3-perimeter 15-25% infill print. 0.79 kg is ~17% solid-equivalent."
+  },
+
+  "hip_kg": 0.233,
+  "femur_kg": 0.084,
+  "tibia_kg": 0.034,
+  "foot_kg": 0.010,
+  "_leg_breakdown": {
+    "_note": "Left at the URDF's values: these are servo-dominated and already self-consistent. 3 MG995 per leg at 55 g each = 165 g; hip_link carries two (110 g) plus its printed bracket, femur carries one (55 g) plus the printed femur. 12 x 55 g = 660 g of servo across the four legs, which checks out.",
+    "per_leg_total": 0.361,
+    "all_four_legs": 1.444
+  },
+
+  "lidar_kg": 0.0,
+  "_lidar_note": "YDLIDAR X2 is NOT fitted (no /dev/ttyUSB*, verified 2026-10-25). The URDF carried 0.050 kg for it. Set this to 0.19 when the X2 goes back on.",
+
+  "battery_kg": 0.0,
+  "_battery_note": "No battery installed. A 3S LiPo of this size would add roughly 0.20-0.30 kg, and it would sit in the body, so add it to body_kg rather than here."
+}

@@ -389,7 +389,7 @@
     <collision>
       <origin xyz="0.000 0.000 0.000" rpy ="0.000 0.000 0.000"/>
       <geometry>
-        <box size="0.011 0.011 0.011"/>
+        <sphere radius="0.0055"/>
       </geometry>
     </collision>
   </link>
@@ -411,7 +411,7 @@
     <collision>
       <origin xyz="0.000 0.000 0.000" rpy ="0.000 0.000 0.000"/>
       <geometry>
-        <box size="0.011 0.011 0.011"/>
+        <sphere radius="0.0055"/>
       </geometry>
     </collision>
   </link>
@@ -433,7 +433,7 @@
     <collision>
       <origin xyz="0.000 0.000 0.000" rpy ="0.000 0.000 0.000"/>
       <geometry>
-        <box size="0.011 0.011 0.011"/>
+        <sphere radius="0.0055"/>
       </geometry>
     </collision>
   </link>
@@ -455,7 +455,7 @@
     <collision>
       <origin xyz="0.000 0.000 0.000" rpy ="0.000 0.000 0.000"/>
       <geometry>
-        <box size="0.011 0.011 0.011"/>
+        <sphere radius="0.0055"/>
       </geometry>
     </collision>
   </link>
