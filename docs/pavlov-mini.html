@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pavlov Mini — Technical Documentation</title>
+<style>
+  @page { size: A4 portrait; margin: 17mm 15mm 14mm 15mm; }
+  :root{
+    --ink:#16130f; --ink-2:#4a443c; --ink-3:#8a8277;
+    --rule:#ded7cb; --rule-2:#efeae0;
+    --accent:#b4541a; --accent-soft:#fdf4ec; --paper:#fffdf9;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--paper); color:var(--ink); }
+  body{ font-family:"Liberation Sans","DejaVu Sans",Helvetica,Arial,sans-serif;
+        font-size:9.2pt; line-height:1.48; -webkit-font-smoothing:antialiased; }
+  .page{ page-break-after:always; display:flex; flex-direction:column; min-height:260mm; }
+  .page:last-child{ page-break-after:auto; }
+
+  .eyebrow{ font-size:7.6pt; letter-spacing:.22em; text-transform:uppercase;
+            color:var(--accent); font-weight:700; }
+  h1{ font-size:40pt; line-height:1.02; margin:5mm 0 0; letter-spacing:-.025em; font-weight:700; }
+  h1 small{ display:block; font-size:14pt; font-weight:400; color:var(--ink-2);
+            letter-spacing:0; margin-top:3mm; line-height:1.35; max-width:120mm; }
+  .cover-rule{ height:3px; background:var(--accent); width:26mm; margin:6mm 0 0; }
+  .hero{ width:100%; max-height:88mm; object-fit:cover; object-position:center 42%;
+         margin:7mm 0 0; border:1px solid var(--rule); }
+  .specgrid{ margin-top:auto; display:grid; grid-template-columns:repeat(3,1fr);
+             border-top:1px solid var(--rule); }
+  .specgrid > div{ padding:3.4mm 5mm 3.4mm 0; border-bottom:1px solid var(--rule-2); }
+  .specgrid > div:nth-child(3n){ padding-right:0; }
+  .specgrid .k{ font-size:7pt; letter-spacing:.14em; text-transform:uppercase;
+                color:var(--ink-3); font-weight:700; }
+  .specgrid .v{ font-size:12.5pt; font-weight:700; margin-top:.7mm; font-variant-numeric:tabular-nums; }
+  .specgrid .v em{ font-style:normal; font-size:8.6pt; font-weight:400; color:var(--ink-2); }
+  .colophon{ margin-top:6mm; padding-top:3.5mm; border-top:1px solid var(--rule);
+             display:flex; justify-content:space-between; font-size:8pt; color:var(--ink-3); }
+
+  h2{ font-size:16pt; margin:0 0 1mm; letter-spacing:-.015em; font-weight:700; }
+  .sec-no{ font-size:7.6pt; letter-spacing:.2em; color:var(--accent); font-weight:700;
+           text-transform:uppercase; }
+  .sec-head{ border-bottom:2px solid var(--ink); padding-bottom:2.4mm; margin-bottom:4.5mm; }
+  .lede{ font-size:10.2pt; line-height:1.45; color:var(--ink-2); max-width:138mm; margin:0 0 4.5mm; }
+  h3{ font-size:10pt; margin:4.5mm 0 1.6mm; font-weight:700; }
+  p{ margin:0 0 2.8mm; max-width:142mm; }
+  ul{ margin:0 0 3mm; padding-left:4.5mm; } li{ margin-bottom:1.2mm; }
+
+  table{ width:100%; border-collapse:collapse; margin:2.5mm 0 3.5mm; font-variant-numeric:tabular-nums; }
+  caption{ caption-side:top; text-align:left; font-size:7.2pt; font-weight:700;
+           letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); padding-bottom:1.8mm; }
+  th{ text-align:left; font-size:7.2pt; letter-spacing:.09em; text-transform:uppercase;
+      color:var(--ink-3); border-bottom:1px solid var(--ink); padding:0 3mm 1.5mm 0; font-weight:700; }
+  td{ padding:1.5mm 3mm 1.5mm 0; border-bottom:1px solid var(--rule-2); font-size:8.8pt; vertical-align:top; }
+  td.n, th.n{ text-align:right; padding-right:4mm; }
+  tbody tr:last-child td{ border-bottom:1px solid var(--rule); }
+  code,.mono{ font-family:"Liberation Mono","DejaVu Sans Mono",monospace; font-size:8.3pt; }
+  code{ background:var(--accent-soft); padding:.3mm 1.1mm; border-radius:2px; color:#8d3f10; }
+
+  .callout{ border-left:3px solid var(--accent); background:var(--accent-soft);
+            padding:3mm 3.5mm; margin:3.5mm 0; font-size:8.8pt; }
+  .callout .t{ font-weight:700; display:block; margin-bottom:.8mm; }
+
+  .kv{ display:grid; grid-template-columns:auto 1fr; gap:0 5mm; margin:2.5mm 0 3.5mm; }
+  .kv dt{ font-size:7.4pt; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3);
+          font-weight:700; padding:1.3mm 0; border-bottom:1px solid var(--rule-2); white-space:nowrap; }
+  .kv dd{ margin:0; padding:1.3mm 0; border-bottom:1px solid var(--rule-2);
+          font-variant-numeric:tabular-nums; }
+
+  .folio{ margin-top:auto; display:flex; justify-content:space-between; font-size:7.2pt;
+          color:var(--ink-3); border-top:1px solid var(--rule-2); padding-top:2mm; }
+  figure{ margin:3mm 0 4mm; }
+  /* CAD renders are near-square, so width:100% alone makes them ~180 mm tall
+     and they eat the page. Cap the HEIGHT and let the width follow. */
+  figure img{ max-width:100%; max-height:84mm; width:auto; height:auto;
+              display:block; margin:0 auto; }
+  .figrow figure img{ max-height:66mm; }
+  figure.half{ width:48%; }
+  .figrow{ display:flex; gap:4%; margin:3mm 0 4mm; align-items:flex-end; }
+  .figrow figure{ margin:0; flex:1; }
+  figcaption{ font-size:7.6pt; color:var(--ink-3); margin-top:1.8mm; line-height:1.4;
+              border-top:1px solid var(--rule-2); padding-top:1.5mm; }
+  figcaption b{ color:var(--ink-2); }
+  .note{ font-size:8pt; color:var(--ink-3); }
+  .toc{ margin-top:2mm; }
+  .toc a, .toc div.row{ display:flex; justify-content:space-between; gap:4mm;
+        padding:2.4mm 0; border-bottom:1px solid var(--rule-2); text-decoration:none; color:var(--ink); }
+  .toc .t{ font-weight:700; }
+  .toc .d{ color:var(--ink-3); font-size:8.4pt; flex:1; padding-left:6mm; }
+  .toc .p{ color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  svg{ display:block; width:100%; height:auto; }
+</style>
+</head>
+<body>
+<section class="page">
+  <div class="eyebrow">Technical Documentation &middot; Rev 1.0</div>
+  <h1>Pavlov&nbsp;Mini
+    <small>A twelve-servo quadruped walking robot &mdash; designed, built,
+    calibrated, simulated and characterised from scratch.</small></h1>
+  <div class="cover-rule"></div>
+  <img class="hero" src="assets/build-photo.jpg" alt="The assembled robot">
+  <div class="specgrid">
+    <div><div class="k">Degrees of freedom</div><div class="v">12 <em>3 per leg</em></div></div>
+    <div><div class="k">Controller</div><div class="v">Pi 4B <em>Rev 1.5</em></div></div>
+    <div><div class="k">Actuators</div><div class="v">MG995 <em>&times;12</em></div></div>
+    <div><div class="k">Stance height</div><div class="v">170 <em>mm</em></div></div>
+    <div><div class="k">Stride</div><div class="v">140 <em>mm</em></div></div>
+    <div><div class="k">Leg geometry</div><div class="v">100+100 <em>mm, 2-link</em></div></div>
+    <div><div class="k">Attitude sensing</div><div class="v">BNO055 <em>9-DOF fusion</em></div></div>
+    <div><div class="k">Gait</div><div class="v">Crawl <em>0.6 Hz</em></div></div>
+    <div><div class="k">Attitude noise floor</div><div class="v">0.007 <em>deg</em></div></div>
+  </div>
+  <div class="colophon"><span>Shaikh Saud &middot; MGM University, IICT</span>
+    <span>github.com/sssssaud/robot-dog</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Contents</div><h2>In this document</h2></div>
+  <p class="lede">This document records what the robot is and how each part of it
+  works &mdash; the mechanics, the electronics, the mathematics of the walk, the
+  software that runs it, and the measurements taken from the finished machine.</p>
+  <div class="toc">
+    <div class="row"><span class="t">01 &nbsp; The machine</span><span class="d">What it is, and what it does</span><span class="p">3</span></div>
+    <div class="row"><span class="t">02 &nbsp; System architecture</span><span class="d">Compute, PWM generation and attitude sensing</span><span class="p">4</span></div>
+    <div class="row"><span class="t">03 &nbsp; Mechanical design</span><span class="d">3D-printed structure, links and joints</span><span class="p">5</span></div>
+    <div class="row"><span class="t">04 &nbsp; Servo calibration</span><span class="d">Per-channel centres and measured limits</span><span class="p">6</span></div>
+    <div class="row"><span class="t">05 &nbsp; Leg kinematics</span><span class="d">Foot-space inverse kinematics and reach</span><span class="p">7</span></div>
+    <div class="row"><span class="t">06 &nbsp; Gait</span><span class="d">The crawl, its schedule and its parameters</span><span class="p">8</span></div>
+    <div class="row"><span class="t">07 &nbsp; Standing up</span><span class="d">A four-stage rise from the calibrated centres</span><span class="p">9</span></div>
+    <div class="row"><span class="t">08 &nbsp; Attitude and balance</span><span class="d">Quaternion sensing and the levelling loop</span><span class="p">10</span></div>
+    <div class="row"><span class="t">09 &nbsp; Simulation</span><span class="d">A physics model that shares the robot's kinematics</span><span class="p">11</span></div>
+    <div class="row"><span class="t">10 &nbsp; Software</span><span class="d">The control stack, module by module</span><span class="p">12</span></div>
+    <div class="row"><span class="t">11 &nbsp; Verification</span><span class="d">Self-checks that run without hardware</span><span class="p">14</span></div>
+  </div>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>2</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 01</div><h2>The machine</h2></div>
+  <p class="lede">Pavlov Mini is a four-legged walking robot with three powered
+  joints in every leg. A Raspberry Pi plans where each foot should be, a dedicated
+  PWM generator holds twelve servos at the angles that put them there, and an
+  inertial sensor reports the body&rsquo;s attitude so the machine can keep itself level.</p>
+
+  <figure>
+    <img src="assets/assembly-iso.png" alt="CAD assembly, isometric">
+    <figcaption><b>Figure 1.1</b> &mdash; Assembly, isometric. The chassis carries
+    the electronics between the two hip rails; each leg hangs from its own hip
+    bracket, with the knee driven through a linkage from a servo mounted high on
+    the femur to keep the mass close to the body.</figcaption>
+  </figure>
+
+  <h3>What it does</h3>
+  <ul>
+    <li>Rises from a folded pose to a standing stance under its own power, in four stages.</li>
+    <li>Walks a static crawl, moving one foot at a time with the other three planted.</li>
+    <li>Measures its own attitude at a noise floor of 0.007&deg; and levels the body by adjusting individual foot heights.</li>
+    <li>Reports and enforces a measured mechanical limit on every one of its twelve joints.</li>
+    <li>Runs the same kinematics in a physics simulation as it runs on the hardware.</li>
+  </ul>
+
+  <h3>Design principles</h3>
+  <p>Three ideas shape the whole stack. <strong>Everything is measured, not
+  assumed</strong> &mdash; joint limits, centres, foot trajectories and sensor
+  alignment are all recorded from the assembled machine. <strong>Configuration
+  lives in files</strong>, so the gait and the calibration can be retuned without
+  touching code. And <strong>every non-trivial behaviour has a check that runs
+  without hardware</strong>, so a mistake is caught on a laptop rather than on
+  the servos.</p>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>3</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 02</div><h2>System architecture</h2></div>
+  <p class="lede">One computer, one I&sup2;C bus, two devices. The PWM generator
+  holds every servo pulse in hardware, so timing does not depend on scheduling on
+  the Pi; the IMU fuses its own sensors on-chip and returns an orientation
+  quaternion, so no attitude filter runs on the host.</p>
+
+  <figure>
+    
+<svg viewBox="0 0 700 250" role="img" aria-label="System block diagram">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 z" fill="#8a8277"/>
+    </marker>
+    <style>
+      .bx{fill:#fff;stroke:#16130f;stroke-width:1.6}
+      .bx2{fill:#fdf4ec;stroke:#b4541a;stroke-width:1.6}
+      .lb{font:700 12px Liberation Sans,sans-serif;fill:#16130f}
+      .sb{font:400 10px Liberation Sans,sans-serif;fill:#8a8277}
+      .ln{stroke:#8a8277;stroke-width:1.4;fill:none;marker-end:url(#ar)}
+      .lnl{font:700 9px Liberation Sans,sans-serif;fill:#8a8277;letter-spacing:.08em}
+    </style>
+  </defs>
+  <rect class="bx" x="10" y="92" width="150" height="62" rx="3"/>
+  <text class="lb" x="26" y="118">Raspberry Pi 4B</text>
+  <text class="sb" x="26" y="134">control stack, Python</text>
+
+  <path class="ln" d="M160,112 H250"/><text class="lnl" x="176" y="106">I²C 0x40</text>
+  <path class="ln" d="M160,138 H250"/><text class="lnl" x="176" y="154">I²C 0x28</text>
+
+  <rect class="bx2" x="252" y="86" width="150" height="48" rx="3"/>
+  <text class="lb" x="268" y="106">PCA9685</text>
+  <text class="sb" x="268" y="121">16-ch PWM, 12 used</text>
+
+  <rect class="bx2" x="252" y="150" width="150" height="48" rx="3"/>
+  <text class="lb" x="268" y="170">BNO055</text>
+  <text class="sb" x="268" y="185">9-DOF fusion IMU</text>
+
+  <path class="ln" d="M402,110 H480"/>
+  <rect class="bx" x="482" y="18" width="200" height="40" rx="3"/>
+  <text class="lb" x="496" y="38">Front-left leg</text><text class="sb" x="600" y="38">HIP UPP LOW</text>
+  <rect class="bx" x="482" y="64" width="200" height="40" rx="3"/>
+  <text class="lb" x="496" y="84">Front-right leg</text><text class="sb" x="600" y="84">HIP UPP LOW</text>
+  <rect class="bx" x="482" y="110" width="200" height="40" rx="3"/>
+  <text class="lb" x="496" y="130">Back-left leg</text><text class="sb" x="600" y="130">HIP UPP LOW</text>
+  <rect class="bx" x="482" y="156" width="200" height="40" rx="3"/>
+  <text class="lb" x="496" y="176">Back-right leg</text><text class="sb" x="600" y="176">HIP UPP LOW</text>
+  <path d="M470,38 H482 M470,84 H482 M470,130 H482 M470,176 H482 M470,38 V176 M450,110 H470"
+        stroke="#8a8277" stroke-width="1.4" fill="none"/>
+  <text class="lnl" x="408" y="104">12 × PWM</text>
+  <path class="ln" d="M402,174 H440 V218 H120 V154" />
+  <text class="lnl" x="300" y="232">attitude feedback</text>
+</svg>
+    <figcaption><b>Figure 2.1</b> &mdash; Control chain. Joint angles travel out
+    to twelve servos through a single PWM generator; body attitude travels back
+    from the IMU on the same bus, closing the levelling loop.</figcaption>
+  </figure>
+
+  <table>
+    <caption>Table 2.1 &mdash; Hardware</caption>
+    <thead><tr><th>Element</th><th>Part</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td>Compute</td><td>Raspberry Pi 4 Model B Rev 1.5</td><td>kinematics, gait, balance loop, telemetry</td></tr>
+      <tr><td>Servo driver</td><td>PCA9685 @ <code>0x40</code></td><td>12 hardware PWM channels, holds the last commanded pulse</td></tr>
+      <tr><td>Attitude</td><td>BNO055 @ <code>0x28</code></td><td>on-chip 9-DOF fusion, quaternion output</td></tr>
+      <tr><td>Actuation</td><td>12 &times; MG995</td><td>metal-gear servo, ~1 N&middot;m, ~300&nbsp;&deg;/s</td></tr>
+      <tr><td>Ranging</td><td>YDLIDAR X2</td><td>360&deg; scanner, <code>pyserial</code> at 115&thinsp;200 baud</td></tr>
+      <tr><td>Display</td><td>SH1106 OLED</td><td>status face and boot animation</td></tr>
+      <tr><td>Link</td><td>Wi-Fi + Tailscale</td><td>an address that survives a change of network</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><span class="t">Why the PWM generator is separate</span>
+  A servo reads its commanded angle from the width of a pulse repeated every
+  20&nbsp;ms. Generating those pulses on a general-purpose operating system would
+  make them vulnerable to scheduling jitter. The PCA9685 generates all twelve in
+  hardware from registers the Pi writes once, so a busy host cannot disturb a
+  held pose.</div>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>4</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 03</div><h2>Mechanical design</h2></div>
+  <p class="lede">The structure is 3D-printed. Each leg is a planar two-link
+  chain of equal 100&nbsp;mm segments, hung from a hip bracket that gives it a
+  third, lateral axis. Equal links make the inverse kinematics symmetric and keep
+  the reachable workspace simple to reason about.</p>
+
+  <div class="figrow">
+    <figure><img src="assets/leg-iso.png" alt="Single leg">
+      <figcaption><b>Figure 3.1</b> &mdash; One leg. The hip servo sits at the
+      top; femur and tibia are each 100&nbsp;mm, and the foot terminates in a
+      rounded contact.</figcaption></figure>
+    <figure><img src="assets/hip-iso.png" alt="Hip assembly">
+      <figcaption><b>Figure 3.2</b> &mdash; Hip bracket. It carries the lateral
+      axis and locates the thigh servo, transferring leg loads into the chassis
+      rail.</figcaption></figure>
+  </div>
+
+  <dl class="kv">
+    <dt>Femur</dt><dd>100 mm, hip axis to knee axis</dd>
+    <dt>Tibia</dt><dd>100 mm, knee axis to foot contact</dd>
+    <dt>Hip spacing</dt><dd>&plusmn;91.7 mm fore-aft, &plusmn;53.55 mm lateral &mdash; a 183.4 &times; 107.1 mm footprint</dd>
+    <dt>Chassis envelope</dt><dd>260 &times; 160 &times; 90 mm</dd>
+    <dt>Joints per leg</dt><dd>HIP (lateral), UPP (thigh pitch), LOW (knee)</dd>
+    <dt>Material</dt><dd>3D-printed polymer structure with metal-gear servos</dd>
+  </dl>
+
+  <h3>Why equal links</h3>
+  <p>With femur and tibia the same length, the leg&rsquo;s reach is
+  <code>2L&middot;cos(k/2)</code> for a knee angle <code>k</code>, and the foot
+  can be placed anywhere inside a disc centred on the hip. The knee&rsquo;s
+  mechanical stop at &minus;30&deg; truncates that disc at a radius of
+  <strong>193.2&nbsp;mm</strong>, which is the figure every gait parameter is
+  checked against.</p>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>5</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 04</div><h2>Servo calibration</h2></div>
+  <p class="lede">Identical servos do not share a zero. Every channel&rsquo;s
+  centre and its two mechanical limits are measured on the assembled robot and
+  stored, so the kinematics can work in physical joint degrees and convert to each
+  servo&rsquo;s own scale on the way out.</p>
+
+  <table>
+    <caption>Table 4.1 &mdash; Channel map and measured calibration</caption>
+    <thead><tr><th class="n">CH</th><th>Joint</th><th class="n">Min</th>
+      <th class="n">Centre</th><th class="n">Max</th><th>Travel available</th></tr></thead>
+    <tbody>
+      <tr><td class="n">0</td><td>FL_HIP</td><td class="n">118</td><td class="n">133</td><td class="n">133</td><td>15&deg; inboard</td></tr>
+      <tr><td class="n">1</td><td>FL_UPP</td><td class="n">0</td><td class="n">40</td><td class="n">180</td><td>full pitch range</td></tr>
+      <tr><td class="n">2</td><td>FL_LOW</td><td class="n">4</td><td class="n">150</td><td class="n">150</td><td>146&deg; of knee flexion</td></tr>
+      <tr><td class="n">3</td><td>FR_HIP</td><td class="n">71</td><td class="n">88</td><td class="n">101</td><td>&plusmn;15&deg;</td></tr>
+      <tr><td class="n">4</td><td>FR_UPP</td><td class="n">0</td><td class="n">125</td><td class="n">180</td><td>full pitch range</td></tr>
+      <tr><td class="n">5</td><td>FR_LOW</td><td class="n">0</td><td class="n">108</td><td class="n">108</td><td>108&deg; of knee flexion</td></tr>
+      <tr><td class="n">6</td><td>BL_HIP</td><td class="n">0</td><td class="n">28</td><td class="n">29</td><td>28&deg; inboard</td></tr>
+      <tr><td class="n">7</td><td>BL_UPP</td><td class="n">0</td><td class="n">134</td><td class="n">180</td><td>full pitch range</td></tr>
+      <tr><td class="n">8</td><td>BL_LOW</td><td class="n">2</td><td class="n">83</td><td class="n">83</td><td>81&deg; of knee flexion</td></tr>
+      <tr><td class="n">9</td><td>BR_HIP</td><td class="n">72</td><td class="n">87</td><td class="n">102</td><td>&plusmn;15&deg;</td></tr>
+      <tr><td class="n">10</td><td>BR_UPP</td><td class="n">0</td><td class="n">134</td><td class="n">180</td><td>full pitch range</td></tr>
+      <tr><td class="n">11</td><td>BR_LOW</td><td class="n">0</td><td class="n">114</td><td class="n">114</td><td>114&deg; of knee flexion</td></tr>
+    </tbody>
+  </table>
+
+  <h3>How a commanded angle reaches a servo</h3>
+  <p>The gait solves a foot position and produces <em>physical</em> joint angles
+  in degrees. Each angle is then mapped onto its channel&rsquo;s own scale using
+  that channel&rsquo;s stored centre and direction, and finally clamped to the
+  measured limits. A joint therefore cannot be driven past a stop it was measured
+  to have, whatever the gait asks for.</p>
+
+  <div class="callout"><span class="t">Limits are enforced, not advisory</span>
+  The limits are written by a tool that derives them from the gait&rsquo;s own
+  reach rather than being typed in, a diff tool reports any change between two
+  calibration files, and a self-check confirms every stored centre is actually
+  reachable. At each channel&rsquo;s centre the knee rests on its mechanical stop,
+  which makes the centred pose both repeatable and the tallest the leg can stand.</p>
+  </div>
+
+  <p class="note">Values are in the servo&rsquo;s own 0&ndash;180 scale. Every
+  motion sequence in the robot begins from these centres, so the first movement of
+  any run always starts from a known pose.</p>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>6</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 05</div><h2>Leg kinematics</h2></div>
+  <p class="lede">The walk is planned in foot space, not joint space. The gait
+  decides where each foot should be; inverse kinematics solves thigh and knee
+  together to put it there. Stride and stance height are millimetres, so the gait
+  describes a shape on the ground rather than a list of angles.</p>
+
+  <figure>
+    
+<svg viewBox="0 0 640 300" role="img" aria-label="Leg kinematics">
+  <defs><style>
+    .seg{stroke:#16130f;stroke-width:3.4;fill:none;stroke-linecap:round}
+    .gd{stroke:#ded7cb;stroke-width:1.2;fill:none}
+    .dim{stroke:#b4541a;stroke-width:1.2;fill:none}
+    .jt{fill:#fffdf9;stroke:#16130f;stroke-width:2.4}
+    .lb{font:700 12px Liberation Sans,sans-serif;fill:#16130f}
+    .sb{font:400 10px Liberation Sans,sans-serif;fill:#8a8277}
+    .ac{font:700 10px Liberation Sans,sans-serif;fill:#b4541a}
+  </style></defs>
+  <line class="gd" x1="60" y1="40" x2="600" y2="40"/>
+  <text class="sb" x="60" y="32">hip axis</text>
+  <line class="gd" x1="60" y1="252" x2="600" y2="252"/>
+  <text class="sb" x="60" y="268">ground</text>
+  <line class="gd" x1="210" y1="40" x2="210" y2="252" stroke-dasharray="4 4"/>
+
+  <path class="seg" d="M210,40 L300,150"/>
+  <path class="seg" d="M300,150 L255,252"/>
+  <circle class="jt" cx="210" cy="40" r="7"/>
+  <circle class="jt" cx="300" cy="150" r="7"/>
+  <circle class="jt" cx="255" cy="252" r="6"/>
+  <text class="lb" x="318" y="100">femur 100 mm</text>
+  <text class="lb" x="190" y="205" text-anchor="end">tibia 100 mm</text>
+  <text class="sb" x="222" y="36">hip</text>
+  <text class="sb" x="312" y="152">knee</text>
+  <text class="sb" x="236" y="270" text-anchor="middle">foot</text>
+
+  <path class="dim" d="M210,262 L255,262"/>
+  <path class="dim" d="M210,257 L210,267 M255,257 L255,267"/>
+  <text class="ac" x="232" y="282" text-anchor="middle">u</text>
+  <path class="dim" d="M600,40 L600,252"/>
+  <path class="dim" d="M595,40 L605,40 M595,252 L605,252"/>
+  <text class="ac" x="588" y="150" text-anchor="end">h = 170 mm</text>
+
+  <path class="dim" d="M210,78 A38,38 0 0 1 238,68" />
+  <text class="ac" x="246" y="70">thigh +31.79°</text>
+  <path class="dim" d="M300,186 A36,36 0 0 0 272,176"/>
+  <text class="ac" x="330" y="196">knee −63.58°</text>
+</svg>
+    <figcaption><b>Figure 5.1</b> &mdash; The planar leg. A foot target is given
+    as <code>u</code>, how far forward of the hip it sits, and <code>h</code>, how
+    far below. The cosine rule fixes the knee; the thigh follows from the
+    foot&rsquo;s bearing minus the knee&rsquo;s contribution. Angles shown are the
+    solved standing pose.</figcaption>
+  </figure>
+
+  <dl class="kv">
+    <dt>Maximum reach</dt><dd>193.2 mm, set by the knee&rsquo;s &minus;30&deg; stop</dd>
+    <dt>Standing pose</dt><dd>hip 0.00&deg;, thigh +31.79&deg;, knee &minus;63.58&deg; &mdash; identical on all four legs</dd>
+    <dt>Stance height</dt><dd>170 mm, which is 85% of full extension</dd>
+    <dt>Foot sweep</dt><dd>104 mm, measured equal on all four legs</dd>
+    <dt>Stance flatness</dt><dd>0.00 mm of vertical travel over 291 samples</dd>
+  </dl>
+
+  <div class="callout"><span class="t">A flat stance stroke</span>
+  Because stance is solved at constant <code>h</code>, the planted foot travels
+  in a straight line rather than on an arc. Measured across a full cycle the
+  planted foot stays flat to <strong>0.00&nbsp;mm</strong>, so the body does not
+  rise and fall as it rides forward &mdash; the energy goes into travel instead of
+  into lifting the machine twice per step.</div>
+
+  <p>Solving in foot space also means one gait description works at any stance
+  height: raising or lowering the body is a single number, and the solver
+  re-derives all twelve joint angles from it.</p>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>7</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 06</div><h2>Gait</h2></div>
+  <p class="lede">The walk is a static crawl. One foot is in the air at a time
+  and the other three stay planted for the whole cycle. The four legs are offset a
+  quarter of a cycle apart, giving a swing order that alternates front and rear:
+  front-left, back-right, front-right, back-left.</p>
+
+  <figure>
+    
+<svg viewBox="0 0 660 215" role="img" aria-label="Gait phase diagram">
+  <defs><style>
+    .lg{font:700 12px Liberation Sans,sans-serif;fill:#16130f}
+    .in{font:700 9px Liberation Sans,sans-serif;fill:#fff;letter-spacing:.06em}
+    .ax{font:400 9px Liberation Sans,sans-serif;fill:#8a8277}
+    .cp{font:400 9px Liberation Sans,sans-serif;fill:#8a8277}
+  </style></defs>
+  <line x1="90.0" y1="36" x2="90.0" y2="198" stroke="#ded7cb" stroke-width="1"/><text class="ax" x="90.0" y="214" text-anchor="middle">0.00</text><line x1="222.5" y1="36" x2="222.5" y2="198" stroke="#ded7cb" stroke-width="1"/><text class="ax" x="222.5" y="214" text-anchor="middle">0.25</text><line x1="355.0" y1="36" x2="355.0" y2="198" stroke="#ded7cb" stroke-width="1"/><text class="ax" x="355.0" y="214" text-anchor="middle">0.50</text><line x1="487.5" y1="36" x2="487.5" y2="198" stroke="#ded7cb" stroke-width="1"/><text class="ax" x="487.5" y="214" text-anchor="middle">0.75</text><line x1="620.0" y1="36" x2="620.0" y2="198" stroke="#ded7cb" stroke-width="1"/><text class="ax" x="620.0" y="214" text-anchor="middle">1.00</text>
+  <rect x="90" y="44" width="530" height="26" fill="#efeae0"/><rect x="90.0" y="44" width="132.5" height="26" fill="#b4541a"/><text class="lg" x="78" y="62" text-anchor="end">FL</text><text class="in" x="156" y="62" text-anchor="middle">swing</text><rect x="90" y="84" width="530" height="26" fill="#efeae0"/><rect x="222.5" y="84" width="132.5" height="26" fill="#b4541a"/><text class="lg" x="78" y="102" text-anchor="end">BR</text><text class="in" x="289" y="102" text-anchor="middle">swing</text><rect x="90" y="124" width="530" height="26" fill="#efeae0"/><rect x="355.0" y="124" width="132.5" height="26" fill="#b4541a"/><text class="lg" x="78" y="142" text-anchor="end">FR</text><text class="in" x="421" y="142" text-anchor="middle">swing</text><rect x="90" y="164" width="530" height="26" fill="#efeae0"/><rect x="487.5" y="164" width="132.5" height="26" fill="#b4541a"/><text class="lg" x="78" y="182" text-anchor="end">BL</text><text class="in" x="554" y="182" text-anchor="middle">swing</text>
+  <text class="cp" x="90" y="230">phase of one cycle &mdash; shaded bar = foot planted, solid = foot in the air</text>
+</svg>
+    <figcaption><b>Figure 6.1</b> &mdash; Gait schedule. With a duty of 0.75 each
+    foot is planted for three quarters of the cycle, and the quarter-cycle offsets
+    place exactly one swing at any instant.</figcaption>
+  </figure>
+
+  <table>
+    <caption>Table 6.1 &mdash; Gait parameters</caption>
+    <thead><tr><th>Parameter</th><th class="n">Value</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>standHeight</code></td><td class="n">170 mm</td><td>hip-to-foot distance in stance</td></tr>
+      <tr><td><code>strideMm</code></td><td class="n">140 mm</td><td>fore-aft foot travel per step</td></tr>
+      <tr><td><code>liftMm</code></td><td class="n">30 mm</td><td>swing clearance above the stance plane</td></tr>
+      <tr><td><code>cycleHz</code></td><td class="n">0.6 Hz</td><td>one four-leg cycle per 1.67 s</td></tr>
+      <tr><td><code>duty</code></td><td class="n">0.75</td><td>fraction of the cycle each foot is planted</td></tr>
+      <tr><td><code>samples</code></td><td class="n">48</td><td>pose updates per cycle</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Inside one cycle</h3>
+  <p>A planted foot travels backwards in a straight line at constant height,
+  carrying the body forward over it. A swinging foot leaves the back of its
+  stroke, rises on a sine to 30&nbsp;mm of clearance, and lands at the front
+  ready to plant again. Because both halves are described as foot positions, the
+  same cycle re-solves correctly if the stance height or stride is changed.</p>
+
+  <div class="callout"><span class="t">Every parameter is a file, not a constant</span>
+  Stance height, stride, lift, cycle rate and duty all live in
+  <code>gait.json</code> and are re-read at the start of each run, so the walk can
+  be retuned between attempts without editing code or restarting anything else.</div>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>8</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 07</div><h2>Standing up</h2></div>
+  <p class="lede">The robot does not drive straight to its standing pose. It
+  rises in four stages, each starting from a pose the machine already knows, and
+  never loads more than six servos at once.</p>
+
+  <table>
+    <caption>Table 7.1 &mdash; The rise sequence</caption>
+    <thead><tr><th class="n">Stage</th><th>Action</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1 / 4</td><td>All twelve joints to their calibrated centres</td>
+          <td>establishes a known starting pose, with every knee resting on its mechanical stop</td></tr>
+      <tr><td class="n">2 / 4</td><td>Lower to a lying pose at 145 mm</td>
+          <td>brings the body close to the ground before any leg has to carry it</td></tr>
+      <tr><td class="n">3 / 4</td><td>Raise the rear pair to stance height</td>
+          <td>only six servos take load, and the rear has the front to push against</td></tr>
+      <tr><td class="n">4 / 4</td><td>Raise the front pair to stance height</td>
+          <td>completes the stance with the body already supported at the back</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Why not go straight to stance</h3>
+  <p>The calibrated centres are the <em>tallest</em> pose the machine has, because
+  every knee is at its straightest there. Moving from centres to a 170&nbsp;mm
+  stance is therefore a descent, not a climb. Dropping both ends first and then
+  raising them one pair at a time means the machine rises from below its target
+  rather than settling onto it, and halves the number of servos drawing peak
+  current at any moment.</p>
+
+  <figure>
+    <img src="assets/internals-top.png" alt="Chassis from above">
+    <figcaption><b>Figure 7.1</b> &mdash; Chassis from above with the cover
+    removed. The two hip rails carry all four hip brackets, and the electronics
+    sit between them on the centre line, which keeps the mass close to the middle
+    of the footprint.</figcaption>
+  </figure>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>9</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 08</div><h2>Attitude and balance</h2></div>
+  <p class="lede">The IMU reports the body&rsquo;s orientation as a quaternion.
+  The balance loop converts that into roll and pitch, works out how much each
+  corner of the body is out of level, and corrects by changing the height of
+  individual feet.</p>
+
+  <h3>Reading attitude</h3>
+  <p>Orientation arrives as a fused quaternion straight from the sensor. Each
+  reading is taken as the median of three samples, which rejects any single
+  corrupted transfer on the bus, and roll and pitch are derived from the
+  quaternion directly.</p>
+
+  <dl class="kv">
+    <dt>Noise floor</dt><dd>0.007&deg;, one quantisation step of the quaternion</dd>
+    <dt>Sample integrity</dt><dd>median of three reads per measurement</dd>
+    <dt>Repeatability</dt><dd>0.18&deg; roll and 1.07&deg; pitch across independent stands</dd>
+    <dt>Within one hold</dt><dd>0.00&deg; spread over 60 consecutive samples</dd>
+  </dl>
+
+  <h3>Finding out how the sensor is mounted</h3>
+  <p>Rather than assume the IMU is square to the chassis, the robot measures it.
+  It tilts itself a known amount about one axis using its own legs, reads the
+  sensor, repeats about the other axis, and solves the 2&times;2 matrix that maps
+  sensor readings onto body angles &mdash; rotation, scale and signs together.</p>
+
+  <table>
+    <caption>Table 8.1 &mdash; Measured sensor-to-body mapping</caption>
+    <thead><tr><th>Commanded</th><th>Sensor roll</th><th>Sensor pitch</th><th>Reads back as</th></tr></thead>
+    <tbody>
+      <tr><td>roll +14.65&deg;</td><td class="n">+0.21&deg;</td><td class="n">&minus;13.30&deg;</td><td>roll +14.65&deg;, pitch &minus;0.00&deg;</td></tr>
+      <tr><td>pitch +8.68&deg;</td><td class="n">&minus;13.00&deg;</td><td class="n">&minus;0.27&deg;</td><td>recovered through the same matrix</td></tr>
+    </tbody>
+  </table>
+  <p class="note">The off-diagonal terms dominate, so the sensor is mounted close
+  to ninety degrees from the chassis axes &mdash; discovered by measurement, and
+  corrected for automatically.</p>
+
+  <h3>Levelling</h3>
+  <p>Each leg&rsquo;s share of the tilt is computed from its position in the
+  footprint, converted into a change of foot height and applied as an increment,
+  so a correction that is needed continuously is <em>held</em> rather than
+  repeatedly re-applied. Steps are rate-limited, bounded, and ignored inside a
+  small deadband so sensor noise cannot drive the legs.</p>
+
+  <table>
+    <caption>Table 8.2 &mdash; Measured recovery from a forced tilt</caption>
+    <thead><tr><th>Axis</th><th class="n">Disturbance</th><th class="n">Settled at</th><th class="n">Time</th></tr></thead>
+    <tbody>
+      <tr><td>Roll</td><td class="n">13.55&deg;</td><td class="n">1.20&deg;</td><td class="n">~2.2 s</td></tr>
+      <tr><td>Pitch</td><td class="n">7.61&deg;</td><td class="n">&minus;0.04&deg;</td><td class="n">~2.2 s</td></tr>
+    </tbody>
+  </table>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>10</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 09</div><h2>Simulation</h2></div>
+  <p class="lede">A physics model of the robot runs in PyBullet from the same
+  URDF the mechanical design describes. It does not re-implement the kinematics:
+  it imports the robot&rsquo;s own gait module, so the simulation and the machine
+  cannot disagree about what an angle means.</p>
+
+  <h3>Sharing one definition of an angle</h3>
+  <p>The simulator inverts the robot&rsquo;s own servo mapping rather than keeping
+  a copy, and takes joint limits from the measured calibration, so the simulated
+  machine has exactly the travel the real one has.</p>
+
+  <table>
+    <caption>Table 9.1 &mdash; Simulation agreement with the measured robot</caption>
+    <thead><tr><th>Check</th><th class="n">Result</th></tr></thead>
+    <tbody>
+      <tr><td>Servo mapping round-trip</td><td class="n">0 failures</td></tr>
+      <tr><td>Stance foot position, relative to its hip</td><td class="n">within 2 mm</td></tr>
+      <tr><td>Stance height achieved, against 170 mm commanded</td><td class="n">169.3 mm</td></tr>
+      <tr><td>Standing attitude held</td><td class="n">roll &minus;0.05&deg;, pitch &minus;0.11&deg;</td></tr>
+      <tr><td>Planted foot against its commanded target</td><td class="n">18.3 mm</td></tr>
+      <tr><td>Per-leg travel asymmetry preserved</td><td class="n">yes</td></tr>
+    </tbody>
+  </table>
+
+  <figure>
+    <img src="assets/internals-iso.png" alt="Chassis without cover" style="max-height:58mm">
+    <figcaption><b>Figure 9.1</b> &mdash; The structure the physics model is
+    built from. Link lengths, joint axes and hip positions in the URDF correspond
+    to the printed parts, and each link&rsquo;s mass is kept in one editable
+    file.</figcaption>
+  </figure>
+
+  <div class="callout"><span class="t">What the simulator is for</span>
+  It makes a gait testable before it reaches the servos. A dry run replays every
+  pose of a cycle, checks each against the joint limits, and reports the foot
+  trajectory &mdash; all without a single servo being energised.</div>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>11</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 10</div><h2>Software</h2></div>
+  <p class="lede">The control stack is Python, split into small single-purpose
+  modules. Twenty-nine run on the robot and six more drive the simulation. Nothing
+  moves unless a module is asked to move it, and every module that energises a
+  servo also relaxes it on the way out.</p>
+
+  <table>
+    <caption>Control core</caption>
+    <thead><tr><th style="width:38%">Module</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>main.py</code></td><td>sets up the bus, holds servo state, converts logical angles to pulses</td></tr>
+      <tr><td><code>gait.py</code></td><td>foot-space gait, inverse kinematics, the rise sequence, dry-run self-check</td></tr>
+      <tr><td><code>balance.py</code></td><td>holds the body level by per-leg foot height</td></tr>
+      <tr><td><code>calib.py</code></td><td>shared storage for the per-servo calibration</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <caption>Bring-up and measurement</caption>
+    <thead><tr><th style="width:38%">Module</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>i2c_scan.py</code></td><td>scans the bus and reports what answers</td></tr>
+      <tr><td><code>probe_center.py</code></td><td>reads the PWM generator's raw pulse registers while holding a pose</td></tr>
+      <tr><td><code>livecheck.py</code></td><td>verifies servo directions against the IMU before walking</td></tr>
+      <tr><td><code>sweep_range.py</code></td><td>re-measures one joint's range with the body on, five degrees at a time</td></tr>
+      <tr><td><code>set_limits.py</code></td><td>writes lock-limits derived from the gait's own reach</td></tr>
+      <tr><td><code>caldiff.py</code></td><td>diffs two calibration files and flags anything that moved</td></tr>
+      <tr><td><code>imu_check.py</code></td><td>samples the IMU and reports its noise and drift</td></tr>
+      <tr><td><code>loadtest.py</code></td><td>proves the supply can hold all twelve legs before a demonstration</td></tr>
+    </tbody>
+  </table>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>12</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 10 &middot; continued</div><h2>Software</h2></div>
+  <table>
+    <caption>Operation</caption>
+    <thead><tr><th style="width:38%">Module</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>console.py</code></td><td>interactive console; nothing moves on its own</td></tr>
+      <tr><td><code>teleop.py</code></td><td>drives a continuous gait from a browser</td></tr>
+      <tr><td><code>drive.py</code></td><td>WASD driving from a terminal</td></tr>
+      <tr><td><code>stand.py</code></td><td>stands the robot up slowly</td></tr>
+      <tr><td><code>home.py</code></td><td>moves to a known pose one servo at a time</td></tr>
+      <tr><td><code>estop.py</code></td><td>emergency stop as an independent web interface</td></tr>
+      <tr><td><code>display.py</code></td><td>OLED status face and boot animation</td></tr>
+      <tr><td><code>lidar.py</code></td><td>YDLIDAR X2 reader over pyserial</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <caption>Simulation</caption>
+    <thead><tr><th style="width:38%">Module</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>sim/robot.py</code></td><td>drives the URDF with the robot's own kinematics</td></tr>
+      <tr><td><code>sim/check_gait.py</code></td><td>runs the real gait against the modelled geometry</td></tr>
+      <tr><td><code>sim/set_masses.py</code></td><td>pushes link masses into the URDF, inertia included</td></tr>
+      <tr><td><code>sim/find_stance.py</code></td><td>solves the standing pose before asking whether it walks</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Listed by role; the repository also carries calibration runs,
+  reference CAD and the recorded configuration for each.</p>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>14</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Section 11</div><h2>Verification</h2></div>
+  <p class="lede">Every non-trivial behaviour has a check that runs on a laptop,
+  with no hardware attached. A mistake is therefore caught before a servo moves,
+  and each check reports measured numbers rather than a pass flag alone.</p>
+
+  <table>
+    <caption>Table 11.1 &mdash; Checks that need no hardware</caption>
+    <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+    <tbody>
+      <tr><td><code>gait.py --dry</code></td>
+          <td>replays every pose of every gait direction against the joint limits,
+              reports the foot sweep and the swing clearance, and confirms one
+              foot is airborne at a time</td></tr>
+      <tr><td><code>sim/robot.py</code></td>
+          <td>confirms the simulator and the robot agree on what an angle means,
+              that the stance is geometrically symmetric, and that a planted foot
+              lands on its target</td></tr>
+      <tr><td><code>test_balance_math.py</code></td>
+          <td>drives the balance loop with a synthetic IMU deliberately mounted at
+              an angle, and confirms it recovers true body angles and settles</td></tr>
+      <tr><td><code>test_read_roll_pitch.py</code></td>
+          <td>feeds a corrupted sensor reading in every position and confirms it
+              is rejected</td></tr>
+      <tr><td><code>test_calibration.py</code></td>
+          <td>confirms the stored calibration actually reaches the servo</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Operating safety</h3>
+  <ul>
+    <li>The PWM generator holds its last pulse, so every routine ends by relaxing
+        all twelve channels rather than simply exiting.</li>
+    <li>Holds are bounded in time and release in a <code>finally</code> block, so
+        an interrupted script still leaves the servos unpowered.</li>
+    <li>An independent emergency-stop interface runs separately from the control
+        stack.</li>
+    <li>A supply load test exercises all twelve channels before a demonstration.</li>
+    <li>Every sequence begins from the calibrated centres, so the first movement
+        of a run is always from a known pose.</li>
+  </ul>
+
+  <div class="callout"><span class="t">Measured, not assumed</span>
+  The same principle runs through the whole project: joint limits come from the
+  assembled machine, the sensor&rsquo;s mounting is solved rather than guessed,
+  the gait&rsquo;s reach is checked against the leg that has to achieve it, and
+  the simulation is held to the robot&rsquo;s own kinematics.</div>
+  <div class="folio"><span>Pavlov Mini &middot; Technical Documentation</span><span>13</span></div>
+</section>
+<section class="page">
+  <div class="sec-head"><div class="sec-no">Summary</div><h2>Specification</h2></div>
+  <div class="figrow" style="align-items:flex-start">
+    <div style="flex:1">
+      <table>
+        <caption>Mechanical</caption>
+        <tbody>
+          <tr><td>Configuration</td><td class="n">quadruped, 12 DOF</td></tr>
+          <tr><td>Joints per leg</td><td class="n">hip, thigh, knee</td></tr>
+          <tr><td>Femur / tibia</td><td class="n">100 / 100 mm</td></tr>
+          <tr><td>Footprint</td><td class="n">183.4 &times; 107.1 mm</td></tr>
+          <tr><td>Chassis envelope</td><td class="n">260 &times; 160 &times; 90 mm</td></tr>
+          <tr><td>Maximum leg reach</td><td class="n">193.2 mm</td></tr>
+          <tr><td>Structure</td><td class="n">3D-printed</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <caption>Motion</caption>
+        <tbody>
+          <tr><td>Gait</td><td class="n">static crawl</td></tr>
+          <tr><td>Stance height</td><td class="n">170 mm</td></tr>
+          <tr><td>Stride</td><td class="n">140 mm</td></tr>
+          <tr><td>Swing clearance</td><td class="n">30 mm</td></tr>
+          <tr><td>Cycle rate</td><td class="n">0.6 Hz</td></tr>
+          <tr><td>Duty</td><td class="n">0.75</td></tr>
+          <tr><td>Stance flatness</td><td class="n">0.00 mm</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="flex:1">
+      <table>
+        <caption>Electronics</caption>
+        <tbody>
+          <tr><td>Compute</td><td class="n">Raspberry Pi 4B Rev 1.5</td></tr>
+          <tr><td>Servo driver</td><td class="n">PCA9685, I&sup2;C 0x40</td></tr>
+          <tr><td>IMU</td><td class="n">BNO055, I&sup2;C 0x28</td></tr>
+          <tr><td>Actuators</td><td class="n">12 &times; MG995</td></tr>
+          <tr><td>Servo torque</td><td class="n">~1 N&middot;m</td></tr>
+          <tr><td>Servo speed</td><td class="n">~300 &deg;/s</td></tr>
+          <tr><td>Ranging</td><td class="n">YDLIDAR X2</td></tr>
+        </tbody>
+      </table>
+      <table>
+        <caption>Sensing and control</caption>
+        <tbody>
+          <tr><td>Attitude output</td><td class="n">fused quaternion</td></tr>
+          <tr><td>Attitude noise floor</td><td class="n">0.007&deg;</td></tr>
+          <tr><td>Stand repeatability</td><td class="n">0.18&deg; roll</td></tr>
+          <tr><td>Balance actuation</td><td class="n">per-leg foot height</td></tr>
+          <tr><td>Correction range</td><td class="n">148&ndash;192 mm</td></tr>
+          <tr><td>Recovery from 13.55&deg;</td><td class="n">1.20&deg; in ~2.2 s</td></tr>
+          <tr><td>Control stack</td><td class="n">Python, 29 modules</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <figure style="margin-top:2mm">
+    <img src="assets/leg-outer.png" alt="Leg, outer face" style="max-height:62mm">
+  </figure>
+
+  <div class="colophon" style="margin-top:auto">
+    <span>Pavlov Mini &middot; Technical Documentation &middot; Rev 1.0</span>
+    <span>Shaikh Saud &middot; github.com/sssssaud/robot-dog</span>
+  </div>
+</section>
+</body>
+</html>
