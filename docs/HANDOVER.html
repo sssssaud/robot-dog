@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pavlov Mini — Engineering Handover</title>
+<style>
+@page{ size:A4 portrait; margin:16mm 15mm 15mm 15mm; }
+:root{ --ink:#16130f; --ink-2:#4a443c; --ink-3:#8a8277;
+       --rule:#ded7cb; --rule-2:#efeae0; --accent:#b4541a;
+       --accent-soft:#fdf4ec; --paper:#fffdf9; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; padding:0; background:var(--paper); color:var(--ink); }
+body{ font-family:"Liberation Sans","DejaVu Sans",Helvetica,Arial,sans-serif;
+      font-size:9.4pt; line-height:1.5; }
+h1{ font-size:24pt; letter-spacing:-.02em; margin:0 0 4mm; line-height:1.1; }
+h2{ font-size:14pt; margin:9mm 0 2.5mm; padding-bottom:2mm;
+    border-bottom:2px solid var(--ink); letter-spacing:-.01em;
+    page-break-after:avoid; break-after:avoid; }
+h3{ font-size:10.6pt; margin:6mm 0 1.8mm; color:var(--accent);
+    page-break-after:avoid; break-after:avoid; }
+h4{ font-size:9.6pt; margin:4mm 0 1.5mm; page-break-after:avoid; }
+p{ margin:0 0 2.8mm; }
+hr{ border:0; border-top:1px solid var(--rule); margin:6mm 0; }
+ul,ol{ margin:0 0 3mm; padding-left:5mm; }
+li{ margin-bottom:1.4mm; }
+code{ font-family:"Liberation Mono","DejaVu Sans Mono",monospace; font-size:8.4pt;
+      background:var(--accent-soft); padding:.3mm 1.1mm; border-radius:2px; color:#8d3f10; }
+pre{ background:#f7f2e8; border:1px solid var(--rule); border-left:3px solid var(--accent);
+     padding:3mm 3.5mm; margin:3mm 0 4mm; overflow:hidden;
+     page-break-inside:avoid; break-inside:avoid; }
+pre code{ background:none; padding:0; color:var(--ink); font-size:8.2pt; line-height:1.45; }
+table{ width:100%; border-collapse:collapse; margin:3mm 0 4mm; font-size:8.6pt;
+       font-variant-numeric:tabular-nums; page-break-inside:avoid; break-inside:avoid; }
+th{ text-align:left; font-size:7.2pt; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--ink-3); border-bottom:1px solid var(--ink); padding:0 3mm 1.5mm 0; font-weight:700; }
+td{ padding:1.5mm 3mm 1.5mm 0; border-bottom:1px solid var(--rule-2); vertical-align:top; }
+tbody tr:last-child td{ border-bottom:1px solid var(--rule); }
+strong{ font-weight:700; }
+a{ color:var(--accent); text-decoration:none; }
+.banner{ border:2px solid var(--accent); background:var(--accent-soft);
+         padding:4mm 4.5mm; margin:0 0 7mm; }
+.banner .t{ font-size:7.4pt; letter-spacing:.2em; text-transform:uppercase;
+            color:var(--accent); font-weight:700; margin-bottom:1.5mm; }
+.banner p{ margin:0; font-size:9.6pt; }
+</style></head>
+<body>
+<div class="banner">
+  <div class="t">Read before touching the robot</div>
+  <p>This is the <strong>honest record</strong>: every problem hit, what each one
+  actually turned out to be, and what is still unsolved. The polished description
+  of what the machine does is a separate file, <code>pavlov-mini.pdf</code>.</p>
+</div>
+<h1>PAVLOV MINI — ENGINEERING HANDOVER</h1>
+<p><strong>Last updated:</strong> 2026-11-20<br><strong>Robot:</strong> Pavlov Mini, 12-servo quadruped<br><strong>Repository:</strong> https://github.com/sssssaud/robot-dog (private)<br><strong>Built by:</strong> Shaikh Saud, MGM University IICT</p>
+<hr>
+<h2>0. READ THIS FIRST</h2>
+<p>This is the honest record. There is a separate polished document (<code>pavlov-mini.pdf</code>) that describes only what the machine does; <strong>this file is the opposite</strong> — it is every problem that was hit, what each one actually turned out to be, and what is still unsolved. If you have just been handed this robot, read this file before you touch anything.</p>
+<p><strong>Where the project stands.</strong> The robot stands up on its own, walks a crawl gait, measures its own attitude and can level itself. It does <strong>not</strong> yet walk unsupported for long without a hand nearby, and there is a documented geometric reason for that (Section 6.1). The electronics and power are sound. Two legs currently need a belt refitted (Section 6.3).</p>
+<p><strong>The single most useful lesson from this project:</strong> almost every "software" or "sensor" problem turned out to be <strong>mechanical or electrical</strong>. Four separate times, days were spent theorising about control maths, sensor fusion and signs, and the actual cause was a loose wire, an undersized power supply, a slipped belt, or a wrong number in a model. <strong>Before you debug code, prove the hardware.</strong></p>
+<hr>
+<h2>1. WHAT IT IS</h2>
+<table><thead><tr><th style="text-align:left"></th><th style="text-align:left"></th></tr></thead><tbody><tr><td style="text-align:left">Compute</td><td style="text-align:left">Raspberry Pi 4 Model B <strong>Rev 1.5</strong>, Debian 13, Python via <code>uv</code></td></tr><tr><td style="text-align:left">Servo driver</td><td style="text-align:left">PCA9685, I²C <code>0x40</code>, 12 of 16 channels used</td></tr><tr><td style="text-align:left">IMU</td><td style="text-align:left"><strong>BNO055</strong>, I²C <code>0x28</code> (note: <code>main.py</code> prints "BNO080" — wrong label, harmless)</td></tr><tr><td style="text-align:left">Servos</td><td style="text-align:left">12 × MG995, ~1 N·m, ~300 °/s</td></tr><tr><td style="text-align:left">Legs</td><td style="text-align:left">FL, FR, BL, BR; three joints each: HIP (lateral), UPP (thigh), LOW (knee)</td></tr><tr><td style="text-align:left">Link lengths</td><td style="text-align:left">femur 100 mm, tibia 100 mm</td></tr><tr><td style="text-align:left">Hip positions</td><td style="text-align:left">±91.7 mm fore-aft, ±53.55 mm lateral</td></tr><tr><td style="text-align:left">Power (servos)</td><td style="text-align:left">Bench PSU, <strong>6.0 V</strong>, current knob at MAXIMUM</td></tr><tr><td style="text-align:left">Power (Pi)</td><td style="text-align:left">Its own USB-C supply — see Section 5.1, this mattered enormously</td></tr><tr><td style="text-align:left">Network</td><td style="text-align:left">Wi-Fi <code>GNXS-2.4G-85AB00</code>; Tailscale <code>100.124.57.13</code>, hostname <code>robodawg</code></td></tr><tr><td style="text-align:left">SSH</td><td style="text-align:left"><code>ssh senpai@100.124.57.13</code></td></tr></tbody></table>
+<h3>Servo channel map and calibration</h3>
+<p>Measured on the assembled robot 2026-10-19. These are the servo's own 0–180 values, <strong>not</strong> joint degrees.</p>
+<table><thead><tr><th style="text-align:right">CH</th><th style="text-align:left">Name</th><th style="text-align:right">min</th><th style="text-align:right">max</th><th style="text-align:right"><strong>ctr</strong></th><th style="text-align:left">Note</th></tr></thead><tbody><tr><td style="text-align:right">0</td><td style="text-align:left">FL_HIP</td><td style="text-align:right">118</td><td style="text-align:right">133</td><td style="text-align:right"><strong>133</strong></td><td style="text-align:left">ctr sits ON max — no travel one way</td></tr><tr><td style="text-align:right">1</td><td style="text-align:left">FL_UPP</td><td style="text-align:right">0</td><td style="text-align:right">180</td><td style="text-align:right">40</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">2</td><td style="text-align:left">FL_LOW</td><td style="text-align:right">4</td><td style="text-align:right">150</td><td style="text-align:right"><strong>150</strong></td><td style="text-align:left">ctr on max (knee on its stop)</td></tr><tr><td style="text-align:right">3</td><td style="text-align:left">FR_HIP</td><td style="text-align:right">71</td><td style="text-align:right">101</td><td style="text-align:right">88</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">4</td><td style="text-align:left">FR_UPP</td><td style="text-align:right">0</td><td style="text-align:right">180</td><td style="text-align:right">125</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">5</td><td style="text-align:left">FR_LOW</td><td style="text-align:right">0</td><td style="text-align:right">108</td><td style="text-align:right"><strong>108</strong></td><td style="text-align:left">ctr on max</td></tr><tr><td style="text-align:right">6</td><td style="text-align:left">BL_HIP</td><td style="text-align:right">0</td><td style="text-align:right">29</td><td style="text-align:right"><strong>28</strong></td><td style="text-align:left">29 is a mechanical limit — body blocks beyond</td></tr><tr><td style="text-align:right">7</td><td style="text-align:left">BL_UPP</td><td style="text-align:right">0</td><td style="text-align:right">180</td><td style="text-align:right">134</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">8</td><td style="text-align:left">BL_LOW</td><td style="text-align:right">2</td><td style="text-align:right">83</td><td style="text-align:right"><strong>83</strong></td><td style="text-align:left">ctr on max</td></tr><tr><td style="text-align:right">9</td><td style="text-align:left">BR_HIP</td><td style="text-align:right">72</td><td style="text-align:right">102</td><td style="text-align:right">87</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">10</td><td style="text-align:left">BR_UPP</td><td style="text-align:right">0</td><td style="text-align:right">180</td><td style="text-align:right">134</td><td style="text-align:left"></td></tr><tr><td style="text-align:right">11</td><td style="text-align:left">BR_LOW</td><td style="text-align:right">0</td><td style="text-align:right">114</td><td style="text-align:right"><strong>114</strong></td><td style="text-align:left">ctr on max</td></tr></tbody></table>
+<p>At every centre the knee rests on its mechanical stop, so the centred pose is repeatable <strong>and is the tallest pose the robot has</strong> (≈193 mm). Going from centres to the 170 mm stance is therefore a <em>descent</em>, not a climb.</p>
+<hr>
+<h2>2. SAFETY — READ BEFORE POWERING ANYTHING</h2>
+<ol><li><strong>The bench PSU switch is the only real emergency stop.</strong> A software stop is not a stop. If something goes wrong, kill the PSU first, ask questions after.</li><li><strong>Servos stay energised after a script exits.</strong> The PCA9685 keeps repeating its last pulse. Every routine must end in <code>relax()</code> (and in a <code>finally</code> block). <strong>Two servos have already been cooked by forgetting this.</strong></li><li>**Never run <code>main.setup()</code> with <code>center=True</code> unattended** — it snaps all twelve servos to centre at full speed.</li><li><strong>The gears have already stripped once.</strong> They are nylon. A joint driven into a mechanical stop will strip. This is why every commanded angle is clamped against the measured limits.</li><li><strong>Do not recharge the dead 3S pack.</strong> It is dead and should be disposed of.</li><li><strong>Never power the Pi from the bench PSU's 5 V GPIO pins.</strong> That bypasses the polyfuse and the input protection. Give the Pi its own supply.</li></ol>
+<hr>
+<h2>3. HOW TO RUN IT</h2>
+<pre><code>ssh senpai@100.124.57.13
+cd ~/robodog
+
+# always check these two first
+vcgencmd get_throttled        # MUST read 0x0
+python3 -c &quot;import smbus2&quot;     # or: uv run python i2c_scan.py
+
+# nothing moves — just checks
+uv run python gait.py --dry           # replays every gait pose, checks limits
+uv run python test_balance_math.py    # balance maths, fake IMU, no hardware
+uv run python test_read_roll_pitch.py # IMU read filter, fake IMU
+
+# these MOVE the robot — hand on the PSU switch
+uv run python gait.py --center 10     # all joints to calibrated centres
+uv run python gait.py --stand 15      # four-stage rise, hold, relax
+uv run python gait.py --traj 4        # walk 4 cycles
+uv run python balance.py --run 20     # hold the body level for 20 s</code></pre>
+<p><strong>Always start from the centres.</strong> Every sequence in this project begins there so the first movement is from a known pose.</p>
+<hr>
+<h2>4. WHAT WORKS</h2>
+<p>Stands up from folded in four stages. Walks a crawl gait. Reads its own attitude to a 0.007° noise floor. Levels itself by per-leg foot height, and <em>holds</em> the correction. Runs the same kinematics in a PyBullet simulation as on the hardware. Full detail is in <code>pavlov-mini.pdf</code> next to this file.</p>
+<hr>
+<h2>5. PROBLEMS THAT WERE SOLVED — AND WHAT THEY ACTUALLY WERE</h2>
+<p>Read these. Each one cost days, and each one looked like something it wasn't.</p>
+<h3>5.1 The Pi browned out constantly — it was a phone charger on a long cable</h3>
+<p><strong>Symptom.</strong> <code>vcgencmd get_throttled</code> read <code>0x50005</code> (under-voltage live, throttled live). I²C died mid-walk with <code>OSError: [Errno 5]</code>. The PCA9685 vanished from the bus entirely — answering 1 of 5 scans — and came back at power-on defaults, meaning its logic rail had actually dropped out.</p>
+<p><strong>What it looked like.</strong> Servo current spiking and dragging the Pi's rail down. That was the theory for weeks, and it was wrong.</p>
+<p><strong>What it actually was.</strong> Measured 2026-10-25 with the board <strong>completely bare</strong> — no LiDAR, no camera, nothing on USB, load average 0.07, CPU at its 600 MHz idle floor — it <em>still</em> tripped, 4 times in 30 one-second samples. So the servos were never required to cause it.</p>
+<p>The Pi ran off a <strong>phone charger on an over-long USB cable</strong>. Thin USB cable is ~0.2 Ω/m per conductor, so a 2 m lead is ~0.8 Ω round trip; at the Pi 4's 0.6–1 A idle draw that is 0.5–0.8 V of drop, landing 4.3–4.6 V at the board against a <strong>4.63 V trip point</strong>. The long thin lead alone accounted for the whole symptom. The charger compounded it — most give 5 V at 2–2.4 A where a Pi 4 wants 3 A, and sag on a load step.</p>
+<p><strong>Fix.</strong> A shorter, thicker USB-C cable. After the swap: <code>0x0</code> on all 30 samples, no sticky bits, zero under-voltage messages in 4.5 hours.</p>
+<p><strong>Lesson.</strong> The rail was never adequate. The servos only ever made an already-marginal supply worse.</p>
+<h3>5.2 The right side wouldn't move — the PSU current limit was set low</h3>
+<p><strong>Symptom.</strong> For weeks, with all twelve servos driven, the right-hand legs would not move. Each moved fine on its own.</p>
+<p><strong>What it looked like.</strong> A wiring fault, a dead channel, a code bug.</p>
+<p><strong>How it was settled.</strong> <code>probe_center.py</code> reads the PCA9685's <strong>raw ON/OFF registers</strong> while holding a pose. All twelve channels were emitting 1011–2344 µs and stable over 5 s. That proved the <em>signal</em> side healthy and left only power.</p>
+<p><strong>What it actually was.</strong> The bench PSU's current limit. Turning the I-adj knob to maximum let real current flow for the first time — and the robot walked on the ground that day.</p>
+<p><strong>Lesson.</strong> Raw registers prove the signal reaches the driver. They do <strong>not</strong> prove the wire reaches the servo, and they say nothing about current.</p>
+<h3>5.3 The IMU looked broken — it was one loose wire on ch2</h3>
+<p><strong>Symptom.</strong> IMU balance calibration gave different answers every run. Board rotation measured 131° then 114°. Identical poses differed by 10°. Three stands gave means of −2.75 / +2.39 / −0.59 with one <strong>179.20° spread</strong>.</p>
+<p><strong>What it looked like.</strong> Sensor noise, a bad mounting, a quaternion sign bug. Signs were flipped twice chasing it.</p>
+<p><strong>What it actually was.</strong> **<code>ch2</code> (FL_LOW) had a loose wire.** The front-left knee simply wasn't driving. Every whole-body measurement taken during that period was worthless.</p>
+<p><strong>Lesson, and it is the big one.</strong> <em>Before trusting any whole-body measurement, confirm all twelve channels actually drive.</em> A solid stand shows 0.03–0.13° of spread within one hold; <strong>degrees of run-to-run drift means something mechanical.</strong> After the wire was fixed, run-to-run spread was 0.18° roll / 1.07° pitch.</p>
+<h3>5.4 The "quaternion sign fix" was dead code — the real bug was bus corruption</h3>
+<p><strong>Symptom.</strong> Residual 1–2.5° errors in roll/pitch.</p>
+<p><strong>What it looked like.</strong> <code>read_roll_pitch()</code> carried an <code>if qr &lt; 0: negate all four</code> block, commented as the fix for the 179° spread.</p>
+<p><strong>What it actually was.</strong> That block is a <strong>mathematical no-op</strong>. <code>quat_to_roll_pitch</code> builds roll and pitch only from products of two components and from squares, so it is already invariant under q → −q. Proven by arithmetic: output bit-identical with and without it. It never fixed anything.</p>
+<p>The real fault: about <strong>1% of I²C reads come back corrupted</strong> — a single bit flips in the quaternion's w byte (<code>qr = −1.00006</code>, i.e. <code>0xBFFF</code> where <code>0x3FFF</code> belongs) while x/y/z keep their true signs. That is <em>not</em> the antipode, so it <strong>mirrors</strong> the attitude: a true roll −0.615 / pitch +1.224 reads as +0.616 / −1.224. On 3 of 299 samples that is 1.2° roll and 2.5° pitch error, which clears <code>balance.py</code>'s 1.5° deadband.</p>
+<p><strong>Fix.</strong> <code>read_roll_pitch()</code> now takes a <strong>median of three reads</strong>. Measured on hardware, same bus, same moment: roll spread 1.1333 → 0.0000 mm, pitch 2.5391 → 0.0070, outliers 1/300 → 0. The raw accel and gyro were always healthy (66 and 71 distinct values per 100 samples) — it was the bus, and the under-voltage of 5.1 was the prime suspect.</p>
+<h3>5.5 Balance oscillated forever — it needed integral action</h3>
+<p><strong>Symptom.</strong> The levelling loop never settled.</p>
+<p><strong>What it actually was.</strong> Two separate things, and one hid the other.</p>
+<p><em>The hidden structural fault.</em> <code>correction()</code> returned <code>base + dz</code> — an <strong>absolute target</strong>. The attitude is a direct function of the four foot heights, so holding the body level against a standing lean requires the heights to <strong>hold</strong> an offset. An absolute target around a fixed <code>base</code> cannot: the moment the tilt was nulled the target fell back to <code>base</code>, the offset was undone, and the lean returned. Against a 3.4 / −2.1° lean it oscillated between 1.8° and 3.7° forever.</p>
+<p><em>Why hardware could never have found it.</em> Two sign errors cancelled. <code>tilt_heights</code>' docstring claimed "raising a FOOT lowers that corner" — but <code>h</code> is depth <strong>below</strong> the hip, so a bigger <code>h</code> <em>extends</em> the leg and lifts that corner (+14 mm = +14.65° of roll, measured). <code>do_calib_axes</code> had negated its commanded angles because of that docstring, and <code>correction()</code> separately added "how high the body sits" to <code>h</code> instead of subtracting it. The loop moved the right way <strong>for the wrong reason</strong>, so nothing on the robot would have looked wrong.</p>
+<p><strong>Fix.</strong> Signs made honest; <code>correction()</code> returns an increment that <code>do_run</code> accumulates. Measured: absolute ends at 1.815° still oscillating (last-8 spread 1.874); incremental settles at <strong>1.109°</strong>, inside the deadband, last-8 spread <strong>0.000</strong>. Verified on hardware: a forced 13.55° roll recovered to 1.20° in ~2.2 s and <strong>held</strong> the offset at 171/169/171/169.</p>
+<p><code>test_balance_math.py</code> pins all of this with a fake IMU and no hardware.</p>
+<h3>5.6 The simulation was a different robot</h3>
+<p><strong>Symptom.</strong> The sim's behaviour bore no relation to the real machine.</p>
+<p><strong>What it actually was.</strong> Three separate faults.</p>
+<ol><li><code>sim/robot.py</code> assumed <strong>"servo 90 is neutral"</strong> and carried its own <code>STAND</code> fitted by <code>find_stance.py</code>. The real centres are 133/40/150/88/125/108/28/ 134/83/87/134/114 — nowhere near 90 — and gait's centre knee is −30° (its mechanical stop) against find_stance's −97.4°. A policy or gait trained on that mapping commands angles that mean something else on the hardware. <strong>Fix:</strong> the sim now imports <code>pi/gait.py</code> and inverts gait's own <code>to_logical</code>, so it cannot drift from the robot.</li></ol>
+<ol><li>The URDF's <strong>thigh lower limit was 0.0 rad</strong>, 20.9° tighter than the real servos (FL_UPP reaches −25° physical, FR_UPP −40°). The sim clamped the back half of every stance stroke and the "planted" foot lifted 58 mm off the floor. <strong>Fix:</strong> widened to −45°; <code>calibration.json</code> still supplies the real per-channel range.</li></ol>
+<ol><li>The URDF's <strong>fore-aft runs opposite to the real mounting</strong>. Commanding <code>ik(+u)</code> put the foot at exactly <code>−u</code> for every u, with the height exact. <strong>Every check in the module passed while this was wrong</strong>, because stance has u = 0 and −0 == 0. <strong>Fix:</strong> the sim reflects the thigh about the vertical, a no-op at stance and exact elsewhere, and a regression check now measures whether a planted foot lands on its target (18.3 mm, vs ~190 mm when mirrored).</li></ol>
+<p>After these: mapping round-trip 0 failures, stance foot within <strong>2 mm</strong> of its hip, stance height <strong>169.3 mm</strong> against 170 commanded.</p>
+<h3>5.7 The configured stride never fitted the leg</h3>
+<p><code>strideMm</code> was 200. The knee's −30° stop caps reach at <strong>193.2 mm</strong>, so half a 200 mm stride at h 170 needs 100 mm of the 91.8 mm available. 2 of 26 gait samples were being clamped, which is why the <em>measured</em> foot sweep was 149 mm and not 200. Set to <strong>140</strong>: nothing clamps and the sweep is a symmetric 104 mm on all four legs.</p>
+<hr>
+<h2>6. WHAT IS STILL OPEN</h2>
+<h3>6.1 The support margin is exactly zero — this is the fundamental one</h3>
+<p>With the feet under the hips and the mass at the body centre, the distance from the centre of mass to the edge of the support triangle is <strong>exactly 0.00 mm for all four swing legs.</strong> The robot is on a knife edge the instant any foot leaves the ground. This is pure geometry: for a rectangular footprint every support triangle's limiting edge is a diagonal of that rectangle, and every diagonal passes through its centre. <strong>Mass, friction and servo torque change nothing.</strong></p>
+<p>This is <em>why</em> it needs a hand. The hand is the missing feedback controller.</p>
+<p>Three gait-level cures were derived and <strong>all three measured to fail</strong>:</p>
+<table><thead><tr><th style="text-align:left">Attempt</th><th style="text-align:left">Result</th></tr></thead><tbody><tr><td style="text-align:left">Fore-aft body shift (<code>comShiftMm</code>, implemented, ships at 0)</td><td style="text-align:left">cannot help — the required direction flips <strong>discontinuously</strong> at each handover: at phase .245 the front FL is still airborne and wants the body back, at .250 the rear BR is airborne and wants it forward. No smooth periodic shift serves both.</td></tr><tr><td style="text-align:left">Constant diagonal stance skew</td><td style="text-align:left">all four margins reduce to two diagonal sums, and lifting FL and lifting BR want <strong>opposite signs of the same sum</strong>. Both directions measured −12.33 mm at 20 mm.</td></tr><tr><td style="text-align:left">Raising <code>duty</code> to open a four-footed window</td><td style="text-align:left">worse: −10.08 mm at 0.80, −25.02 mm at 0.90, because a longer stance leaves the planted feet at more extreme positions when one lifts.</td></tr></tbody></table>
+<p><strong>What this means for you.</strong> Do not try to fix this with gait parameters — it has been done and measured. The answer is the IMU balance loop (<code>balance.py</code>), which corrects by <strong>foot height</strong> and needs no hip travel. That loop is written, fixed and verified on hardware. Combining it with the walk is the open work.</p>
+<p>Measured, open loop vs balance closed, over 6 walking cycles:</p>
+<table><thead><tr><th style="text-align:left"></th><th style="text-align:left">open loop</th><th style="text-align:left">balance closed</th></tr></thead><tbody><tr><td style="text-align:left">roll mean</td><td style="text-align:left">−12.85°</td><td style="text-align:left"><strong>−4.63°</strong></td></tr><tr><td style="text-align:left">pitch mean</td><td style="text-align:left">+3.63°</td><td style="text-align:left"><strong>−0.52°</strong></td></tr><tr><td style="text-align:left">worst tilt</td><td style="text-align:left">37.81°</td><td style="text-align:left"><strong>26.89°</strong></td></tr></tbody></table>
+<p>Balance cut the lean 2.8×, but the per-leg corrections <strong>saturated at the ±15 mm cap</strong> (<code>dFR −15</code>, <code>dBL +15</code> pinned), so the controller ran out of authority. Raising that cap is the obvious next experiment. <strong>Caveat:</strong> part of that lean was probably the belt slipping (6.3) — the lean grew monotonically across cycles (20.44 → 34.67), which is what a progressively slipping belt looks like, not what a control problem looks like. <strong>Re-measure after the belts are fixed.</strong></p>
+<h3>6.2 Two hips have no travel, so the body cannot lean</h3>
+<p><code>ch0</code> (FL_HIP) ctr 133 sits <strong>on</strong> its max 133; <code>ch6</code> (BL_HIP) ctr 28 sits one below its max 29. Both can only move one direction. Consequently <code>roll</code> in <code>gait.json</code> is pinned at <strong>0.0</strong> — the body no longer leans to shift weight, which is the classic cure for 6.1. A horn re-seat on those two channels would restore it. <strong>The owner explicitly declined to do this</strong> (the horns have been re-seated many times already), so the work was directed at solutions that need no hip travel. Respect that unless he says otherwise.</p>
+<h3>6.3 Two legs need their belts refitted — DO THIS FIRST</h3>
+<p><code>ch8</code>'s leg (<strong>BL</strong>, back-left) and the leg in front of it (<strong>FL</strong>, front-left) had their drive belts come off. A slipped belt physically changes the relation between servo angle and joint angle, so those channels' calibration numbers are no longer valid. <strong>No software change can fix this.</strong></p>
+<p>Measured evidence, standing:</p>
+<table><thead><tr><th style="text-align:left"></th><th style="text-align:left">morning (calibration good)</th><th style="text-align:left">after</th></tr></thead><tbody><tr><td style="text-align:left">roll</td><td style="text-align:left">+0.52°</td><td style="text-align:left">+0.46° — unchanged</td></tr><tr><td style="text-align:left">pitch</td><td style="text-align:left">+2.34°</td><td style="text-align:left"><strong>+12.00°</strong> — +9.7° shifted</td></tr></tbody></table>
+<p>A +12° pitch over the 183.4 mm wheelbase means the rear sits <strong>~39 mm low</strong>, which matches the back-left knee not carrying load. Spread was 0.00° in both axes, so the robot was <em>resting</em>, not balancing.</p>
+<p><strong>Procedure.</strong> Hold the channel at its calibrated centre, fit the belt with the joint at the matching position, tighten, release:</p>
+<pre><code>cd ~/robodog
+uv run python hold_ch.py 2 240        # FL knee at ctr 150 (knee on its stop)
+uv run python hold_ch.py 8 240        # BL knee at ctr 83
+uv run python hold_ch.py 0,1,2 180    # whole FL leg at centres, to inspect</code></pre>
+<p><code>hold_ch.py</code> drives only the listed channels, leaves the rest limp so the leg can be positioned by hand, bounds the hold in time and relaxes in a <code>finally</code>. If the belt goes on at exactly the centre position, the existing calibration stays valid and no recalibration is needed.</p>
+<h3>6.4 The robot has never been weighed</h3>
+<p>The URDF's masses are <strong>guessed</strong>: 3.494 kg total with four links at 0.000 kg and a 2.000 kg body. That body figure is almost certainly too high — the envelope is 260×160×90 mm = 3744 cm³, so 2.0 kg of PLA would be ~40% solid, far denser than a normal 15–25% infill print.</p>
+<p>An estimate of <strong>2.394 kg</strong> is in <code>sim/masses.json</code>, marked <code>_measured: false</code>, with the parts list behind every number. It is <strong>deliberately not applied to the URDF</strong>, because a mass sweep found a knife edge:</p>
+<table><thead><tr><th style="text-align:left">total mass</th><th style="text-align:left">result in sim</th></tr></thead><tbody><tr><td style="text-align:left">2.24 kg</td><td style="text-align:left">walks forward, 1.2° tilt</td></tr><tr><td style="text-align:left">2.30 kg</td><td style="text-align:left">falls over</td></tr></tbody></table>
+<p><strong>A 60 g difference flips the outcome.</strong> This number must be weighed, not estimated. Put the robot (and one leg separately) on a kitchen scale, edit <code>sim/masses.json</code>, set <code>_measured: true</code>, run <code>python sim/set_masses.py</code>.</p>
+<h3>6.5 The simulation's dynamics are not yet trustworthy</h3>
+<p>Its <em>kinematics</em> are verified (5.6). Its <em>dynamics</em> are not, and cannot be until 6.4 is done. Known facts: at a light mass the sim "walks" 1.4 m in 6 cycles, but that is <strong>skating, not stepping</strong> — it survives friction 0.2 (real stepping needs grip), advances 235 mm per cycle against a 149 mm foot sweep, and the planted foot slips 1.2 mm per sample. Do not trust that result.</p>
+<p>The feet were 11 mm collision <strong>cubes</strong> with spherical visuals; a cube contacts on a corner as soon as the leg rotates. They are now 5.5 mm spheres. Honest result: <strong>this did not improve stability</strong> — it is kept on physical merit, not because it helped.</p>
+<h3>6.6 Not currently fitted</h3>
+<ul><li><strong>LiDAR</strong> (YDLIDAR X2) — driver works (<code>pi/lidar.py</code>, binary 0xAA55 frames on <code>/dev/ttyUSB0</code> @ 115200). When last mounted it spun at 2.6 Hz against ~7 Hz spec and saw nothing beyond 1.6 m on an 8 m unit — check 5 V and the adapter's <code>M_CTR</code> pin. <strong>Verified absent 2026-10-25:</strong> no <code>/dev/ttyUSB*</code>.</li><li><strong>Camera</strong> — <code>No cameras available</code>.</li><li><strong>Battery</strong> — none. A <strong>6 V / 10 A BEC</strong> is required. The LM2596 bucks cannot come back (3 A datasheet, ~2 A real, against 5–8 A moving and 20 A+ stalled). <strong>A 3S pack straight into 6 V servos would destroy them.</strong></li><li><strong>OLED</strong> (<code>0x3C</code>/<code>0x3D</code>) never answers, even with the bus 6/6 solid and the Pi un-throttled. It is a separate wiring fault — do not blame the rail.</li></ul>
+<h3>6.7 Smaller open items</h3>
+<ul><li><code>home.py --selfcheck</code> fails: <code>ch2: home target 100 outside its lock limits 0-62</code>.</li><li>Wi-Fi country code is unset.</li><li>The Pi's clock runs on UTC (5:30 behind IST) — its log timestamps will not match your watch.</li><li><code>tools/add-wifi.sh</code> in the repo takes the password as a <strong>command-line argument</strong>, so it lands in shell history. A prompting version using <code>read -r -s</code> is better.</li></ul>
+<hr>
+<h2>7. TRAPS THAT COST REAL TIME</h2>
+<p>These are specific, non-obvious, and each one wasted a session.</p>
+<ol><li>**<code>calib.py</code> silently clamps <code>ctr</code> into min/max.<strong> If you set a centre outside the stored limits it is </strong>discarded without a word**. Always set the limits FIRST, then the centre.</li></ol>
+<ol><li>**A PCA9685 channel that is off reads <code>65792</code>, not <code>0</code>.** "Idle" has three faces. Testing <code>== 0</code> invents a 1762° position out of nothing. Decode the FULL_OFF bit (<code>off &amp; 0x1000</code>) — and note <code>duty_cycle</code> lies, because it only decodes the OFF register.</li></ol>
+<ol><li><strong>Servos stay energised after a script exits.</strong> Covered in Section 2, worth repeating: the PCA9685 holds the last pulse. <code>relax()</code> in a <code>finally</code>.</li></ol>
+<ol><li><strong>A loose wire fakes sensor noise.</strong> Section 5.3. If repeatability is drifting by degrees between runs, stop analysing and go check that all twelve channels actually drive.</li></ol>
+<ol><li><strong>Compensating errors are worse than single errors.</strong> Section 5.5 — two sign mistakes cancelled, so the system behaved <em>almost</em> correctly and no hardware test could reveal it. When something works for a reason you cannot explain, that is a bug you have not found yet.</li></ol>
+<ol><li><strong>A check that passes can be passing for the wrong reason.</strong> Section 5.6 — every self-check in the sim module passed while the fore-aft was mirrored, because stance has u = 0 and −0 == 0. Test at a value where the error would show.</li></ol>
+<ol><li><strong>Test control maths against a fake sensor before spending a hardware session.</strong> <code>test_balance_math.py</code> and <code>test_read_roll_pitch.py</code> both stub the hardware, run on a laptop, and each one found a real bug.</li></ol>
+<hr>
+<h2>8. WHERE THINGS LIVE</h2>
+<pre><code>pi/                    control stack — runs on the Pi at ~/robodog
+  main.py              bus setup, servo state, logical angle -&gt; pulse
+  gait.py              foot-space gait, IK, four-stage rise, --dry self-check
+  balance.py           levels the body by per-leg foot height
+  calib.py             shared calibration storage
+  calibration.json     the measured per-servo table (Section 1)
+  gait.json            stance height, stride, lift, cycle rate, duty
+  imu_zero.json        IMU offset + the measured sensor-to-body matrix
+  test_*.py            hardware-free self-checks
+  hold_ch.py           hold chosen channels at centre (belt refitting)
+  probe_center.py      raw PCA9685 pulse registers — proves the signal side
+  estop.py             independent emergency-stop web UI
+  loadtest.py          proves the supply before a demo
+sim/                   PyBullet model
+  robot.py             drives the URDF with the ROBOT&#x27;S OWN kinematics
+  masses.json          link masses — ESTIMATES, _measured: false
+  set_masses.py        pushes masses into the URDF, inertia included
+  urdf/pavlov_mg995.urdf   the model actually used
+docs/
+  pavlov-mini.pdf      the polished 15-page technical document
+  HANDOVER.md          this file
+STATUS.md              the long-form running log, dated</code></pre>
+<p>Backups on the Pi are named <code>*.bak.pre-&lt;change&gt;</code> — e.g. <code>main.py.bak.pre-medianfilter</code>, <code>balance.py.bak.pre-incremental</code>. The git history is detailed; commit messages explain <em>why</em>, not just what.</p>
+<hr>
+<h2>9. IF YOU ARE PICKING THIS UP TOMORROW</h2>
+<p>In this order:</p>
+<ol><li><strong>Check power.</strong> <code>vcgencmd get_throttled</code> must read <code>0x0</code>. If not, suspect the Pi's USB-C cable and supply before anything else (5.1).</li><li><strong>Refit the two belts</strong> (6.3). Everything measured while they are off is worthless — see 5.3 for why that matters.</li><li><strong>Confirm all twelve channels drive.</strong> <code>wiggle.py</code>, <code>livecheck.py</code>, <code>probe_center.py</code>. Do not skip this.</li><li><strong>Re-run the balance calibration</strong> on a flat hard floor: <code>balance.py --zero</code>, then <code>balance.py --calib-axes</code>, then <code>balance.py --run 20</code>. The axes step tilts the robot by a known amount and solves the sensor mapping itself — read its check line, it tells you whether the surface was good enough.</li><li><strong>Weigh the robot</strong> (6.4). Five minutes, and it unblocks the whole simulation.</li><li><strong>Then</strong> attack unsupported walking: raise the balance correction cap above ±15 mm and re-measure the open-loop vs closed-loop table in 6.1.</li></ol>
+<p>Do <strong>not</strong> start by rewriting the gait. The gait has been measured extensively and the maths in 6.1 is settled.</p>
+<hr>
+<p><em>Written as a handover so the next person does not repeat the four weeks that produced it. Everything above is measured or taken from the repository; where something is an estimate it says so.</em></p>
+</body></html>
