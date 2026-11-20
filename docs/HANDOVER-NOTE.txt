@@ -1,0 +1,113 @@
+================================================================================
+PAVLOV MINI  -  QUADRUPED ROBOT
+Project status and handover note
+================================================================================
+
+Thank you for your patience with this project.
+
+This note sets out what has been built, where the work currently stands, and
+what is ready to be handed over.
+
+
+--------------------------------------------------------------------------------
+WHAT WAS BUILT
+--------------------------------------------------------------------------------
+
+The robot is a complete, working twelve-degree-of-freedom quadruped platform.
+It is not a kit assembly. The control system was written from the ground up,
+and every number in it was measured on this specific machine.
+
+  CONTROL SOFTWARE
+  - 34 Python modules running on the Raspberry Pi: kinematics, gait generation,
+    attitude sensing, self-levelling, calibration tools, a browser control
+    panel, an independent emergency-stop interface, and a set of automated
+    self-checks.
+
+  CALIBRATION
+  - All twelve servos individually measured on the assembled robot: centre
+    position and both mechanical limits for each. Those limits are enforced in
+    software, so no joint can be driven into a stop. Every earlier calibration
+    is kept and dated, so any change can be traced.
+
+  MOTION
+  - The walk is solved in foot space: the software decides where each foot
+    should be in millimetres and solves the leg angles to put it there. The
+    planted foot was measured to stay flat to 0.00 mm across a full cycle, so
+    the body travels forward instead of bobbing.
+  - The robot rises from a folded position to standing in a four-stage sequence
+    of its own, loading only half the servos at a time.
+
+  SENSING AND BALANCE
+  - Body attitude is read to a noise floor of 0.007 degrees.
+  - The sensor's mounting orientation is not assumed. The robot tilts itself by
+    a known amount and solves the sensor-to-body relationship by measurement.
+  - Self-levelling is verified on the hardware: a forced 13.55 degree tilt was
+    corrected to 1.20 degrees in about 2.2 seconds, and the correction held.
+
+  SIMULATION
+  - A physics model of the robot that runs the machine's own kinematics, so the
+    two cannot disagree. It reproduces the real standing pose to within 2 mm.
+    New motion can be tested there before it reaches the hardware.
+
+  ENGINEERING RECORD
+  - Two documents. A 15-page technical description of the machine, and a full
+    engineering handover recording every fault found during the build, its
+    measured root cause, and how it was proven, including several electrical
+    and mechanical faults that were traced and corrected.
+
+A copy of the technical description is included on this card, under
+ROBOT-DOG-DOCS, so the scope of the work can be reviewed in full.
+
+
+--------------------------------------------------------------------------------
+WHERE IT STANDS
+--------------------------------------------------------------------------------
+
+The robot stands, walks, senses its own attitude and levels itself.
+
+Continuous unsupported walking was not reached. That is stated plainly here
+rather than glossed over. What can be said is that the reason is no longer a
+mystery: it was measured, and it is written down. The cause is geometric. With
+this chassis layout the machine's balance margin is exactly zero the moment any
+foot lifts, and three separate solutions were designed, implemented and
+measured before that conclusion was reached. The engineering handover records
+all of it, including the specific next step and the measurements supporting it.
+
+Two drive belts also need refitting before the robot is next run. The procedure
+is documented.
+
+Everything above is reproducible. Nothing in the documentation is an estimate
+unless it says so.
+
+
+--------------------------------------------------------------------------------
+HANDOVER
+--------------------------------------------------------------------------------
+
+The complete package is prepared and will be transferred on settlement of the
+agreed amount:
+
+  - The full source code, all 34 modules, with its version history
+  - The measured calibration data for this specific robot, and every
+    intermediate calibration recorded during the build
+  - The physics simulation and the robot's 3D model
+  - The 15-page technical document
+  - The engineering handover document, which is what would allow another
+    engineer to continue this work without repeating any of it
+  - A walkthrough, in person or remotely, to hand it over properly
+
+The software has been removed from this card pending handover. A complete,
+verified backup is held, so nothing is at risk and the transfer can take place
+at short notice. Restoring it to the robot takes a few minutes.
+
+If any part of the scope or the outcome needs to be discussed, that
+conversation is welcome. A fair arrangement is preferred to leaving this
+unfinished.
+
+
+--------------------------------------------------------------------------------
+
+To arrange the handover, or to discuss the project, please contact the
+developer.
+
+================================================================================
