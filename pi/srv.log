@@ -1,0 +1,123 @@
+I2C devices found: ['0x28', '0x40']
+PCA9685 detected.
+IMU (BNO080) ready.
+No OLED responded (expected 0x3C / 0x3D). Check wiring/power.
+-> startup centering skipped (nothing moved)
+-> synced 0/12 channels from the PCA9685: -- -- -- -- -- -- -- -- -- -- -- --
+   12 idle channel(s) assumed at their calibrated center: 129 14 160 77 174 136 13 180 85 89 126 128
+teleop on http://0.0.0.0:8002  (idle relax 60s)
+nothing moves until you press a direction
+[teleop] easing to stance
+[teleop] --- cycle 1  0.6 Hz
+[teleop] --- cycle 2  0.6 Hz
+[teleop] easing to stance
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] returning to stance
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] driver idle - press a direction to restart
+[teleop] easing to stance
+[teleop] returning to stance
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] driver idle - press a direction to restart
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] --- cycle 1  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 2  0.6 Hz
+[teleop] --- cycle 3  0.6 Hz
+[teleop] --- cycle 4  0.6 Hz
+[teleop] --- cycle 5  0.6 Hz
+[teleop] --- cycle 6  0.6 Hz
+[teleop] --- cycle 7  0.6 Hz
+[teleop] --- cycle 8  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 9  0.6 Hz
+[teleop] --- cycle 10  0.6 Hz
+[teleop] --- cycle 11  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 12  0.6 Hz
+[teleop] --- cycle 13  0.6 Hz
+[teleop] --- cycle 14  0.6 Hz
+[teleop] --- cycle 15  0.6 Hz
+[teleop] --- cycle 16  0.6 Hz
+[teleop] --- cycle 17  0.6 Hz
+[teleop] --- cycle 18  0.6 Hz
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 1/8
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 2/8
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 3/8
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 4/8
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 5/8
+[teleop] easing to stance
+[teleop] --- cycle 19  0.6 Hz
+[teleop] --- cycle 20  0.6 Hz
+[teleop] --- cycle 21  0.6 Hz
+[teleop] --- cycle 22  0.6 Hz
+[teleop] --- cycle 23  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 24  0.6 Hz
+[teleop] --- cycle 25  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 26  0.6 Hz
+[teleop] --- cycle 27  0.6 Hz
+[teleop] --- cycle 28  0.6 Hz
+[teleop] --- cycle 29  0.6 Hz
+[teleop] --- cycle 30  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 31  0.6 Hz
+[teleop] --- cycle 32  0.6 Hz
+[teleop] --- cycle 33  0.6 Hz
+[teleop] --- cycle 34  0.6 Hz
+[teleop] --- cycle 35  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 36  0.6 Hz
+[teleop] --- cycle 37  0.6 Hz
+[teleop] easing to stance
+[teleop] easing to stance
+[teleop] --- cycle 38  0.6 Hz
+[teleop] --- cycle 39  0.6 Hz
+[teleop] --- cycle 40  0.6 Hz
+[teleop] --- cycle 41  0.6 Hz
+[teleop] easing to stance
+[teleop] returning to stance
+[teleop] could not return to stance: [Errno 5] Input/output error
+[teleop] driver crashed: [Errno 5] Input/output error
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 1/8
+[teleop] i2c write failed ([Errno 5] Input/output error) - retry 1/8
+[teleop] --- cycle 1  0.6 Hz
+[teleop] --- cycle 2  0.6 Hz
+[teleop] --- cycle 3  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 4  0.6 Hz
+[teleop] --- cycle 5  0.6 Hz
+[teleop] --- cycle 6  0.6 Hz
+[teleop] --- cycle 7  0.6 Hz
+[teleop] --- cycle 8  0.6 Hz
+[teleop] --- cycle 9  0.6 Hz
+[teleop] --- cycle 10  0.6 Hz
+[teleop] --- cycle 11  0.6 Hz
+[teleop] easing to stance
+[teleop] --- cycle 12  0.6 Hz
+[teleop] --- cycle 13  0.6 Hz
+[teleop] --- cycle 14  0.6 Hz
+[teleop] --- cycle 15  0.6 Hz
+[teleop] --- cycle 16  0.6 Hz
+[teleop] --- cycle 17  0.6 Hz
+[teleop] --- cycle 18  0.6 Hz
+[teleop] --- cycle 19  0.6 Hz
+[teleop] easing to stance
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] returning to stance
+-> all servos relaxed (PWM off) - legs are limp
+[teleop] driver idle - press a direction to restart
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+-> all servos relaxed (PWM off) - legs are limp
+
+-> SIGTERM: parking before exit
+-> synced 0/12 channels from the PCA9685: -- -- -- -- -- -- -- -- -- -- -- --
+   12 idle channel(s) assumed at their calibrated center: 129 14 160 77 174 136 13 180 85 89 126 128
+-> parked (body down). Safe to cut power.
+-> all servos relaxed (PWM off) - legs are limp

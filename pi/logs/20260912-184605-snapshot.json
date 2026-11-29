@@ -1,0 +1,86 @@
+{
+ "kind": "snapshot",
+ "selected": "BL/tibia",
+ "cal": {
+  "FR/tibia": {
+   "gain": 1,
+   "dir": 1
+  },
+  "FR/hip": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BR/tibia": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BR/hip": {
+   "gain": 1,
+   "dir": 1
+  },
+  "FL/tibia": {
+   "gain": 1,
+   "dir": 1
+  },
+  "FL/hip": {
+   "gain": 1,
+   "dir": 1
+  },
+  "FL/femur": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BR/femur": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BL/femur": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BL/hip": {
+   "gain": 1,
+   "dir": 1
+  },
+  "BL/tibia": {
+   "gain": 1,
+   "dir": 1
+  },
+  "FR/femur": {
+   "gain": 1,
+   "dir": 1
+  }
+ },
+ "cmd": [
+  90,
+  90,
+  100,
+  90,
+  90,
+  100,
+  90,
+  90,
+  100,
+  90,
+  90,
+  100
+ ],
+ "live": [
+  90,
+  90,
+  100,
+  90,
+  90,
+  100,
+  90,
+  90,
+  100,
+  90,
+  90,
+  100
+ ],
+ "imu": {
+  "roll": "-39.1",
+  "pitch": "7.6"
+ }
+}

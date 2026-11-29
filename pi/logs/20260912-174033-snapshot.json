@@ -1,0 +1,9 @@
+{
+ "kind": "snapshot",
+ "cmd": [
+  90
+ ],
+ "imu": {
+  "roll": 1.0
+ }
+}

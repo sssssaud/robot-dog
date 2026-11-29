@@ -1,0 +1,112 @@
+{
+  "servos": [
+    {
+      "ch": 0,
+      "name": "FL_HIP",
+      "trim": 0,
+      "invert": true,
+      "min": 118,
+      "max": 148,
+      "center": 133
+    },
+    {
+      "ch": 1,
+      "name": "FL_UPP",
+      "trim": 0,
+      "invert": true,
+      "min": 0,
+      "max": 180,
+      "center": 40
+    },
+    {
+      "ch": 2,
+      "name": "FL_LOW",
+      "trim": 0,
+      "invert": false,
+      "min": 4,
+      "max": 166,
+      "center": 166
+    },
+    {
+      "ch": 3,
+      "name": "FR_HIP",
+      "trim": 0,
+      "invert": true,
+      "min": 71,
+      "max": 101,
+      "center": 86
+    },
+    {
+      "ch": 4,
+      "name": "FR_UPP",
+      "trim": 0,
+      "invert": true,
+      "min": 0,
+      "max": 180,
+      "center": 125
+    },
+    {
+      "ch": 5,
+      "name": "FR_LOW",
+      "trim": 0,
+      "invert": true,
+      "min": 0,
+      "max": 119,
+      "center": 119
+    },
+    {
+      "ch": 6,
+      "name": "BL_HIP",
+      "trim": 0,
+      "invert": true,
+      "min": 0,
+      "max": 29,
+      "center": 29
+    },
+    {
+      "ch": 7,
+      "name": "BL_UPP",
+      "trim": 0,
+      "invert": false,
+      "min": 0,
+      "max": 180,
+      "center": 126
+    },
+    {
+      "ch": 8,
+      "name": "BL_LOW",
+      "trim": 0,
+      "invert": false,
+      "min": 0,
+      "max": 104,
+      "center": 104
+    },
+    {
+      "ch": 9,
+      "name": "BR_HIP",
+      "trim": 0,
+      "invert": true,
+      "min": 72,
+      "max": 102,
+      "center": 87
+    },
+    {
+      "ch": 10,
+      "name": "BR_UPP",
+      "trim": 0,
+      "invert": true,
+      "min": 0,
+      "max": 180,
+      "center": 134
+    },
+    {
+      "ch": 11,
+      "name": "BR_LOW",
+      "trim": 0,
+      "invert": true,
+      "min": 13,
+      "max": 124,
+      "center": 124
+    }
+  ]
+}

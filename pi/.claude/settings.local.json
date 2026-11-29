@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv pip *)",
+      "Bash(uv run *)",
+      "Bash(uv add *)",
+      "Bash(timeout 6 uv run web_ui.py test)",
+      "Bash(curl -s -o /dev/null -w \"GET / → %{http_code}\\\\n\" http://localhost:8000/)",
+      "Read(//tmp/**)",
+      "Bash(wait)"
+    ]
+  }
+}

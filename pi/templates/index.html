@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoboDog ♡</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --pink:    #ff8fb8;
+  --pink-d:  #f06a9c;
+  --lav:     #a892f0;
+  --mint:    #56c79a;
+  --peach:   #f0a06a;
+  --blue:    #6aaef0;
+  --cream:   #fffdfb;
+  --ink:     #6b5a74;
+  --ink-d:   #574863;
+  --muted:   #a89bb3;
+  --bg1:     #fdf3f8;
+  --bg2:     #f1edfb;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+
+body {
+  min-height: 100vh;
+  color: var(--ink-d);
+  font-family: 'Fredoka', sans-serif;
+  background: linear-gradient(160deg, var(--bg1) 0%, var(--bg2) 100%);
+  background-attachment: fixed;
+}
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #e7d9ec; border-radius: 99px; }
+
+/* ── soft cards ── */
+.card {
+  background: var(--cream);
+  border: 1px solid #f2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgba(184,164,210,.12);
+}
+.bubble {
+  background: #faf6fb;
+  border: 1px solid #f0e8f2;
+  border-radius: 14px;
+}
+
+.section-tag {
+  font-weight: 600;
+  font-size: .82rem;
+  letter-spacing: .02em;
+  display: flex; align-items: center; gap: .45rem;
+  color: var(--muted);
+}
+
+/* ── range sliders ── */
+input[type=range] {
+  -webkit-appearance:none; appearance:none;
+  width:100%; height:8px; border-radius:99px; outline:none; cursor:pointer;
+  background:#f0e6f2;
+}
+input[type=range]:disabled { opacity:.4; cursor:not-allowed; }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; appearance:none;
+  width:20px; height:20px; border-radius:50%;
+  background:#fff; border:3px solid var(--pink);
+  box-shadow:0 2px 5px rgba(255,143,184,.4);
+  cursor:pointer; transition:transform .12s;
+}
+input[type=range]:not(:disabled)::-webkit-slider-thumb:hover { transform:scale(1.2); }
+input[type=range]::-moz-range-thumb {
+  width:18px; height:18px; border-radius:50%;
+  background:#fff; border:3px solid var(--pink);
+  box-shadow:0 2px 5px rgba(255,143,184,.4); cursor:pointer;
+}
+.leg-fl::-webkit-slider-thumb { border-color:var(--pink); }
+.leg-fr::-webkit-slider-thumb { border-color:var(--blue); }
+.leg-bl::-webkit-slider-thumb { border-color:var(--lav);  }
+.leg-br::-webkit-slider-thumb { border-color:var(--peach);}
+
+/* ── badges ── */
+.badge {
+  display:inline-flex; align-items:center; gap:.45rem;
+  padding:.35rem .85rem; border-radius:99px;
+  font-weight:500; font-size:.82rem; border:1px solid transparent;
+}
+
+/* ── pose buttons ── */
+.pose-btn {
+  font-family:'Fredoka',sans-serif;
+  border:1px solid transparent; border-radius:16px; cursor:pointer;
+  transition:transform .12s, box-shadow .12s, filter .12s;
+}
+.pose-btn:not(:disabled):hover  { transform:translateY(-2px); filter:brightness(1.03); }
+.pose-btn:not(:disabled):active { transform:translateY(0) scale(.97); }
+.pose-btn:disabled { opacity:.45; cursor:not-allowed; }
+.cmd-active { box-shadow:0 0 0 2px var(--pink-d) inset; }
+
+/* ── pulse dot ── */
+@keyframes beat { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.3);opacity:.7} }
+.beat { animation:beat 1.6s ease-in-out infinite; }
+
+/* ── log fade-in ── */
+@keyframes fadein { from{opacity:0;transform:translateY(-3px)} to{opacity:1;transform:none} }
+.log-row { animation:fadein .2s ease; }
+
+/* ── tilt ball ── */
+.tilt-ball {
+  position:absolute; width:14px; height:14px; border-radius:50%;
+  background:#fff; border:3px solid var(--mint);
+  box-shadow:0 1px 5px rgba(86,199,154,.5);
+  transform:translate(-50%,-50%); transition:left .12s,top .12s;
+}
+
+/* ── layout ── */
+.main-grid { display:grid; grid-template-columns:265px 1fr 290px; gap:1.2rem; }
+@media (max-width:1080px){ .main-grid{ grid-template-columns:1fr 1fr; } }
+@media (max-width: 680px){ .main-grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+
+<body x-data="robodog()" x-init="init()">
+
+<!-- ═════════════════════════════ HEADER ═════════════════════════════ -->
+<header style="position:sticky;top:0;z-index:40;padding:.75rem 1.25rem;
+               background:rgba(255,253,251,.8);backdrop-filter:blur(14px);
+               border-bottom:1px solid #f2e8f0">
+  <div style="max-width:1380px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+
+    <div style="display:flex;align-items:center;gap:.65rem">
+      <span style="font-size:1.9rem">🐶</span>
+      <div>
+        <div style="font-size:1.2rem;font-weight:700;line-height:1.1;color:var(--pink-d)">RoboDog</div>
+        <div style="font-size:.7rem;color:var(--muted)">quad control panel</div>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap">
+      <template x-if="testMode">
+        <div class="badge" style="background:#fdf6e3;color:#c79a14;border-color:#f5e7b8">
+          🧪 test mode
+        </div>
+      </template>
+      <div class="badge"
+           :style="connected
+             ? 'background:#e9faf2;color:#34a877;border-color:#c9efdd'
+             : 'background:#fdeef0;color:#e07489;border-color:#f7d6dc'">
+        <span class="beat" style="display:block;width:8px;height:8px;border-radius:50%"
+              :style="connected?'background:var(--mint)':'background:#ee93a3'"></span>
+        <span x-text="connected ? 'connected' : 'reconnecting…'"></span>
+      </div>
+    </div>
+
+  </div>
+</header>
+
+<!-- ═════════════════════════════ MAIN ═════════════════════════════ -->
+<div style="max-width:1380px;margin:0 auto;padding:1.2rem" class="main-grid">
+
+  <!-- ╔═════════ LEFT — poses + IMU + log ═════════╗ -->
+  <div style="display:flex;flex-direction:column;gap:1rem">
+
+    <!-- Poses -->
+    <div class="card" style="padding:1.05rem">
+      <div class="section-tag" style="margin-bottom:.85rem">✨ poses</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.55rem">
+        <template x-for="p in poses" :key="p.cmd">
+          <button class="pose-btn"
+                  :class="activeCmd === p.cmd ? 'cmd-active' : ''"
+                  style="padding:.7rem .4rem;text-align:center;font-weight:500;font-size:.8rem"
+                  :style="`background:${p.bg};color:${p.ink}`"
+                  @click="sendCommand(p.cmd)"
+                  :disabled="!connected">
+            <div style="font-size:1.55rem;margin-bottom:.12rem" x-text="p.icon"></div>
+            <div x-text="p.label"></div>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- IMU tilt -->
+    <div class="card" style="padding:1.05rem">
+      <div class="section-tag" style="margin-bottom:.85rem">🧭 imu tilt</div>
+
+      <div style="position:relative;width:110px;height:110px;border-radius:50%;margin:0 auto .85rem;
+                  background:radial-gradient(circle,#eef9f3,#ffffff);border:1px solid #ddf0e6">
+        <div style="position:absolute;top:50%;left:10px;right:10px;height:1px;background:#e2f1ea"></div>
+        <div style="position:absolute;left:50%;top:10px;bottom:10px;width:1px;background:#e2f1ea"></div>
+        <div class="tilt-ball"
+             :style="imu
+               ? `left:calc(50% + ${clamp(imu.roll,-42,42)}px);top:calc(50% + ${clamp(imu.pitch,-42,42)}px);border-color:var(--mint)`
+               : 'left:50%;top:50%;border-color:#d8cfe0'"></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;text-align:center">
+        <div class="bubble" style="padding:.5rem">
+          <div style="font-size:.65rem;color:var(--muted)">roll</div>
+          <div style="font-size:1.05rem;font-weight:600;color:var(--blue)" x-text="imu ? imu.roll.toFixed(1)+'°' : '–'"></div>
+        </div>
+        <div class="bubble" style="padding:.5rem">
+          <div style="font-size:.65rem;color:var(--muted)">pitch</div>
+          <div style="font-size:1.05rem;font-weight:600;color:var(--mint)" x-text="imu ? imu.pitch.toFixed(1)+'°' : '–'"></div>
+        </div>
+      </div>
+      <p x-show="!imu" style="font-size:.68rem;color:var(--muted);text-align:center;margin-top:.5rem">
+        set <code style="color:var(--pink-d)">USE_IMU=True</code> in main.py
+      </p>
+    </div>
+
+    <!-- Activity log -->
+    <div class="card" style="padding:1.05rem;flex:1">
+      <div class="section-tag" style="margin-bottom:.65rem">📋 activity</div>
+      <div style="max-height:185px;overflow-y:auto;display:flex;flex-direction:column;gap:.2rem">
+        <template x-for="(e,i) in log" :key="i">
+          <div class="log-row" style="display:flex;gap:.5rem;font-size:.71rem;padding:.18rem .1rem;align-items:center">
+            <span style="color:var(--muted);flex-shrink:0" x-text="e.t"></span>
+            <span style="font-weight:500" :style="`color:${e.type==='ok'?'#34a877':e.type==='err'?'#e07489':'var(--ink-d)'}`" x-text="e.msg"></span>
+          </div>
+        </template>
+        <div x-show="log.length===0" style="font-size:.71rem;color:var(--muted)">waiting for activity…</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ╔═════════ CENTER — mascot + stats ═════════╗ -->
+  <div style="display:flex;flex-direction:column;gap:1rem">
+
+    <div class="card" style="padding:1.9rem 1.2rem;text-align:center;flex:1;
+                             display:flex;flex-direction:column;align-items:center;justify-content:center">
+      <div style="font-size:5.5rem;line-height:1">🐶</div>
+      <div style="font-size:1.45rem;font-weight:700;color:var(--pink-d);margin-top:.25rem">RoboDog</div>
+      <div style="font-size:.74rem;color:var(--muted);margin-bottom:.9rem">Raspberry Pi quad · 12-DOF</div>
+
+      <!-- OLED face mode toggle -->
+      <div style="display:inline-flex;gap:.25rem;padding:.25rem;border-radius:99px;background:#f3edf5;margin-bottom:1.2rem">
+        <template x-for="m in faceModes" :key="m.id">
+          <button class="pose-btn"
+                  style="padding:.32rem .85rem;border-radius:99px;font-size:.74rem;font-weight:600;border:none"
+                  :style="displayMode===m.id
+                    ? 'background:#fff;color:var(--pink-d);box-shadow:0 1px 4px rgba(184,164,210,.3)'
+                    : 'background:transparent;color:var(--muted)'"
+                  @click="setFace(m.id)"
+                  :disabled="!connected">
+            <span x-text="m.icon"></span> <span x-text="m.label"></span>
+          </button>
+        </template>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.55rem;width:100%;max-width:330px">
+        <template x-for="leg in legs" :key="leg.id">
+          <div class="bubble" style="padding:.7rem;text-align:left">
+            <div style="font-size:.64rem;font-weight:600;margin-bottom:.45rem" :style="`color:${leg.ink}`" x-text="leg.name"></div>
+            <template x-for="(ch, si) in leg.channels" :key="ch">
+              <div style="display:flex;justify-content:space-between;margin-bottom:.1rem">
+                <span style="font-size:.63rem;color:var(--muted)" x-text="['hip','upper','lower'][si]"></span>
+                <span style="font-size:.72rem;font-weight:600;font-variant-numeric:tabular-nums"
+                      :style="`color:${leg.ink}`" x-text="angles[ch]+'°'"></span>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- stats -->
+    <div class="card" style="padding:.9rem">
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem;text-align:center">
+        <div class="bubble" style="padding:.55rem .3rem">
+          <div style="font-size:.62rem;color:var(--muted)">joints</div>
+          <div style="font-size:1.25rem;font-weight:700;color:var(--peach)">12</div>
+        </div>
+        <div class="bubble" style="padding:.55rem .3rem">
+          <div style="font-size:.62rem;color:var(--muted)">avg°</div>
+          <div style="font-size:1.25rem;font-weight:700;color:var(--blue)" x-text="Math.round(angles.reduce((a,b)=>a+b,0)/12)+'°'"></div>
+        </div>
+        <div class="bubble" style="padding:.55rem .3rem">
+          <div style="font-size:.62rem;color:var(--muted)">imu</div>
+          <div style="font-size:1rem;font-weight:700" :style="imu?'color:#34a877':'color:var(--muted)'" x-text="imu?'live':'off'"></div>
+        </div>
+        <div class="bubble" style="padding:.55rem .3rem">
+          <div style="font-size:.62rem;color:var(--muted)">last</div>
+          <div style="font-size:.8rem;font-weight:700;color:var(--pink-d)" x-text="activeCmd||'–'"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ╔═════════ RIGHT — servo sliders ═════════╗ -->
+  <div>
+    <div class="card" style="padding:1.05rem">
+      <div class="section-tag" style="margin-bottom:.85rem">🎚️ servo control</div>
+
+      <div style="display:flex;flex-direction:column;gap:.65rem">
+        <template x-for="leg in legs" :key="leg.id">
+          <div class="bubble" style="padding:.8rem">
+            <div style="font-size:.64rem;font-weight:600;margin-bottom:.6rem" :style="`color:${leg.ink}`" x-text="leg.name + ' leg'"></div>
+            <template x-for="(ch, si) in leg.channels" :key="ch">
+              <div style="margin-bottom:.55rem">
+                <div style="display:flex;justify-content:space-between;margin-bottom:.25rem">
+                  <span style="font-size:.65rem;color:var(--muted)" x-text="['hip','upper','lower'][si]"></span>
+                  <span style="font-size:.72rem;font-weight:600;font-variant-numeric:tabular-nums"
+                        :style="`color:${leg.ink}`" x-text="angles[ch]+'°'"></span>
+                </div>
+                <input type="range" min="0" max="180" step="1"
+                       :value="angles[ch]" :class="`leg-${leg.id}`"
+                       @input="onSlider(ch, +$event.target.value)"
+                       :disabled="!connected">
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <button class="pose-btn"
+              style="margin-top:.8rem;width:100%;padding:.6rem;font-weight:600;font-size:.8rem;
+                     background:#fdf6e3;color:#c79a14"
+              @click="sendCommand('center')" :disabled="!connected">
+        ↺ reset all to 90°
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═════════════════════════════ FOOTER ═════════════════════════════ -->
+<footer style="text-align:center;padding:1.1rem;font-size:.71rem;color:var(--muted)">
+  made with 🐾 · FastAPI + Alpine.js + Tailwind
+</footer>
+
+<script>
+function robodog() {
+  return {
+    connected:false, testMode:false, ws:null,
+    angles:Array(12).fill(90), imu:null, activeCmd:null, log:[],
+    displayMode:'eyes',
+    faceModes:[
+      { id:'eyes',  icon:'👀', label:'eyes'  },
+      { id:'stats', icon:'📊', label:'stats' },
+    ],
+
+    poses:[
+      { cmd:'stand',   label:'stand',   icon:'🦴', bg:'#fdeaf2', ink:'#e8639a' },
+      { cmd:'sit',     label:'sit',     icon:'🐾', bg:'#f0ebfc', ink:'#8b6fe0' },
+      { cmd:'walk',    label:'walk',    icon:'🐕', bg:'#e9f3fd', ink:'#479fe0' },
+      { cmd:'back',    label:'back',    icon:'⬅️', bg:'#e9f3fd', ink:'#479fe0' },
+      { cmd:'turnl',   label:'turn L',  icon:'↩️', bg:'#eef7ea', ink:'#5a9e3f' },
+      { cmd:'turnr',   label:'turn R',  icon:'↪️', bg:'#eef7ea', ink:'#5a9e3f' },
+      { cmd:'stay',    label:'stay',    icon:'🖐️', bg:'#fdf6e3', ink:'#cf9b1e' },
+      { cmd:'test',    label:'wiggle',  icon:'🔧', bg:'#e8f8f0', ink:'#2fa777' },
+      { cmd:'balance', label:'balance', icon:'⚖️', bg:'#fdf0e6', ink:'#e08a47' },
+    ],
+
+    legs:[
+      { id:'fl', name:'front left',  channels:[0,1,2],   ink:'#e8639a' },
+      { id:'fr', name:'front right', channels:[3,4,5],   ink:'#479fe0' },
+      { id:'bl', name:'back left',   channels:[6,7,8],   ink:'#8b6fe0' },
+      { id:'br', name:'back right',  channels:[9,10,11], ink:'#e08a47' },
+    ],
+
+    clamp(v,lo,hi){ return Math.max(lo,Math.min(hi,v)); },
+    init(){ this.connect(); },
+
+    connect(){
+      this.ws = new WebSocket(`ws://${location.host}/ws`);
+      this.ws.onopen = () => { this.connected=true; this.addLog('connected ♡','ok'); };
+      this.ws.onmessage = (e) => {
+        const d = JSON.parse(e.data);
+        if (d.type === 'status') {
+          this.angles = [...d.angles];
+          this.testMode = d.testMode ?? false;
+          if (d.imu) this.imu = d.imu;
+        }
+      };
+      this.ws.onclose = () => { this.connected=false; this.addLog('disconnected — retrying','err'); setTimeout(()=>this.connect(),2000); };
+      this.ws.onerror = () => this.addLog('websocket error','err');
+    },
+
+    onSlider(ch,angle){
+      this.angles[ch]=angle;
+      if(this.ws?.readyState===WebSocket.OPEN)
+        this.ws.send(JSON.stringify({type:'servo',channel:ch,angle}));
+    },
+
+    setFace(mode){
+      if(!this.connected) return;
+      this.displayMode=mode;
+      this.ws.send(JSON.stringify({type:'display',mode}));
+      this.addLog(`face → ${mode}`,'ok');
+    },
+
+    sendCommand(cmd){
+      if(!this.connected) return;
+      this.activeCmd=cmd;
+      this.ws.send(JSON.stringify({type:'command',cmd}));
+      this.addLog(`▶ ${cmd}`,'ok');
+      setTimeout(()=>{ if(this.activeCmd===cmd) this.activeCmd=null; },2500);
+    },
+
+    addLog(msg,type='info'){
+      const t = new Date().toLocaleTimeString('en',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      this.log.unshift({msg,type,t});
+      if(this.log.length>40) this.log.pop();
+    },
+  };
+}
+</script>
+</body>
+</html>

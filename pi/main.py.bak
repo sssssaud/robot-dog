@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""
+RoboDog control  -  Raspberry Pi + PCA9685 (servos) + BNO080 (IMU)
+
+Run with:
+    uv run python main.py
+
+Then type commands:
+    stand    -> rise into the standing pose
+    sit      -> sit (front legs 80, back legs 140)
+    forward  -> move-forward pose
+    stay     -> hold the current pose
+    center   -> all servos to 90 (use when installing horns)
+    test     -> sweep every servo to its limits, then center
+    balance  -> IMU self-balance until Ctrl+C   (needs USE_IMU = True)
+    quit     -> exit
+"""
+
+import time
+import math
+
+# ---- hardware libraries (installed via: uv add adafruit-circuitpython-servokit ...) ----
+try:
+    import board
+    import busio
+    from adafruit_servokit import ServoKit
+except ImportError:
+    raise SystemExit(
+        "Hardware libraries not found.\n"
+        "Run:  uv add adafruit-circuitpython-servokit adafruit-circuitpython-bno08x"
+    )
+
+# ============================================================
+#  CONFIG  -  tune these
+# ============================================================
+USE_IMU = True          # set True only after the dog stands reliably
+
+N = 12                   # number of servos
+SERVO_MIN_US = 500       # pulse width (microseconds) for 0 degrees
+SERVO_MAX_US = 2500      # pulse width for 180 degrees  (matches the Arduino tuning)
+
+# Channel map (same as your table)
+FL_HIP, FL_UPP, FL_LOW = 0, 1, 2
+FR_HIP, FR_UPP, FR_LOW = 3, 4, 5
+BL_HIP, BL_UPP, BL_LOW = 6, 7, 8
+BR_HIP, BR_UPP, BR_LOW = 9, 10, 11
+
+# Calibration
+trim = [0] * 12                                   # fine offset per channel, degrees
+invert = [False, False, False,  True, True, True,  # FR mirrored
+          False, False, False,  True, True, True]  # BR mirrored
+# ^ STARTING GUESS. If a joint turns the wrong way, flip its True/False.
+
+# Standing pose (logical: hip / upper / lower). Raise STAND_UPP toward 105 if it sags.
+STAND_HIP, STAND_UPP, STAND_LOW = 90, 90, 90
+
+# Motor-test sweep range. Start NARROW (e.g. 30..150) and widen once nothing binds;
+# a stalled MG995 draws a lot of current and gets hot fast.
+TEST_MIN, TEST_MAX = 0, 180
+
+# I2C addresses
+PCA_ADDR = 0x40
+IMU_ADDR = 0x28
+
+# ============================================================
+#  STATE
+# ============================================================
+kit = None
+bno = None
+imu_ready = False
+display = None                # dual-OLED face (display.DisplayManager), set in setup()
+current_pose = "idle"         # name of the last pose/command, shown on the OLED
+current_angle = [90] * N      # remembers where each servo is, for smooth motion
+
+
+def display_state():
+    """Snapshot used by the OLED face."""
+    rp = read_roll_pitch()
+    return {
+        "pose":  current_pose,
+        "imu":   imu_ready,
+        "roll":  rp[0] if rp else 0.0,
+        "pitch": rp[1] if rp else 0.0,
+        "avg":   sum(current_angle) // N,
+    }
+
+
+# ============================================================
+#  LOW-LEVEL HELPERS
+# ============================================================
+def set_servo(ch, angle):
+    """Drive one servo to a logical angle, applying invert + trim + clamp."""
+    if invert[ch]:
+        angle = 180 - angle
+    angle += trim[ch]
+    angle = max(0, min(180, angle))
+    kit.servo[ch].angle = angle
+
+
+def build_pose(hip, upp, low):
+    """All four legs share one logical pose."""
+    out = [0] * N
+    out[FL_HIP], out[FL_UPP], out[FL_LOW] = hip, upp, low
+    out[FR_HIP], out[FR_UPP], out[FR_LOW] = hip, upp, low
+    out[BL_HIP], out[BL_UPP], out[BL_LOW] = hip, upp, low
+    out[BR_HIP], out[BR_UPP], out[BR_LOW] = hip, upp, low
+    return out
+
+
+def move_to_pose(target, duration_s=2.0, steps=60):
+    """Smoothly interpolate from the current pose to a target pose."""
+    start = list(current_angle)
+    for s in range(1, steps + 1):
+        t = s / steps
+        for i in range(N):
+            set_servo(i, int(start[i] + (target[i] - start[i]) * t))
+        time.sleep(duration_s / steps)
+    for i in range(N):
+        current_angle[i] = target[i]
+
+
+# ============================================================
+#  POSES / COMMANDS
+# ============================================================
+def stand_up():
+    move_to_pose(build_pose(STAND_HIP, STAND_UPP, STAND_LOW), duration_s=2.0)
+    print("-> standing")
+
+
+def sit_down():
+    t = build_pose(STAND_HIP, 80, STAND_LOW)   # front uppers -> 80
+    t[BL_UPP] = 140                            # back uppers -> 140
+    t[BR_UPP] = 140
+    move_to_pose(t, duration_s=1.5)
+    print("-> sitting")
+
+
+def forward_pose():
+    move_to_pose(build_pose(110, 90, 90), duration_s=1.5)
+    print("-> forward pose")
+
+
+def stay():
+    for i in range(N):
+        set_servo(i, current_angle[i])
+    print("-> staying (holding current pose)")
+
+
+def center_all():
+    for i in range(N):
+        set_servo(i, 90)
+        current_angle[i] = 90
+    print("-> all servos centered (90)")
+
+
+def test_all():
+    """Sweep each servo to both limits one at a time, then re-center."""
+    print("== MOTOR TEST: each servo to its limits, then reset ==")
+    for ch in range(N):
+        print(f"   testing CH{ch}")
+        for a in range(90, TEST_MAX + 1, 3):
+            set_servo(ch, a); time.sleep(0.015)
+        for a in range(TEST_MAX, TEST_MIN - 1, -3):
+            set_servo(ch, a); time.sleep(0.015)
+        for a in range(TEST_MIN, 91, 3):
+            set_servo(ch, a); time.sleep(0.015)
+        current_angle[ch] = 90
+        time.sleep(0.3)
+    print("== test done, all centered ==")
+
+
+# ============================================================
+#  IMU BALANCE (optional)
+# ============================================================
+def quat_to_roll_pitch(qi, qj, qk, qr):
+    """Convert the IMU quaternion (x, y, z, w order) to roll/pitch in degrees."""
+    sinr_cosp = 2.0 * (qr * qi + qj * qk)
+    cosr_cosp = 1.0 - 2.0 * (qi * qi + qj * qj)
+    roll = math.atan2(sinr_cosp, cosr_cosp)
+
+    sinp = max(-1.0, min(1.0, 2.0 * (qr * qj - qk * qi)))
+    pitch = math.asin(sinp)
+    return math.degrees(roll), math.degrees(pitch)
+
+
+def read_roll_pitch():
+    """Return (roll, pitch) in degrees, or None if the IMU isn't ready/calibrated."""
+    if not imu_ready:
+        return None
+    q = bno.quaternion
+    if q is None or None in q:
+        return None
+    qr, qi, qj, qk = q                 # BNO055 reports (w, x, y, z)
+    return quat_to_roll_pitch(qi, qj, qk, qr)
+
+
+GAIN = 1.2
+DEADBAND = 2.0
+
+def balance(roll, pitch):
+    if abs(roll) < DEADBAND:
+        roll = 0
+    if abs(pitch) < DEADBAND:
+        pitch = 0
+    r = int(roll * GAIN)
+    p = int(pitch * GAIN)
+
+    set_servo(FL_HIP, STAND_HIP - r);  set_servo(BL_HIP, STAND_HIP - r)   # left
+    set_servo(FR_HIP, STAND_HIP + r);  set_servo(BR_HIP, STAND_HIP + r)   # right
+    set_servo(FL_UPP, STAND_UPP - p);  set_servo(FR_UPP, STAND_UPP - p)   # front
+    set_servo(BL_UPP, STAND_UPP + p);  set_servo(BR_UPP, STAND_UPP + p)   # back
+
+
+def balance_loop():
+    if not imu_ready:
+        print("IMU not available (set USE_IMU = True and check wiring).")
+        return
+    print("Balancing... press Ctrl+C to stop.")
+    try:
+        while True:
+            rp = read_roll_pitch()
+            if rp is None:                  # not calibrated yet
+                time.sleep(0.05)
+                continue
+            balance(*rp)
+            time.sleep(0.02)
+    except KeyboardInterrupt:
+        print("\n-> stopped balancing")
+
+
+# ============================================================
+#  SETUP  -  scan the bus, then bring up the hardware
+# ============================================================
+def setup():
+    global kit, bno, imu_ready, display
+
+    i2c = busio.I2C(board.SCL, board.SDA)
+
+    # --- i2cdetect-style scan ---
+    while not i2c.try_lock():
+        pass
+    found = i2c.scan()
+    i2c.unlock()
+    print("I2C devices found:", [hex(a) for a in found])
+
+    if PCA_ADDR not in found:
+        raise SystemExit(
+            "!! PCA9685 (0x40) NOT found on the bus.\n"
+            "   Check SDA/SCL wiring, 3.3V to VCC, shared ground, and that I2C is enabled."
+        )
+    print("PCA9685 detected.")
+
+    # --- servo driver ---
+    kit = ServoKit(channels=16, i2c=i2c, address=PCA_ADDR)
+    for ch in range(N):
+        kit.servo[ch].set_pulse_width_range(SERVO_MIN_US, SERVO_MAX_US)
+        kit.servo[ch].actuation_range = 180
+
+    # --- IMU (optional) ---
+    if USE_IMU and IMU_ADDR in found:
+        try:
+            import adafruit_bno055
+            bno = adafruit_bno055.BNO055_I2C(i2c, address=IMU_ADDR)
+            # bno.enable_feature(adafruit_bno08x.BNO_REPORT_ROTATION_VECTOR)
+            imu_ready = True
+            print("IMU (BNO080) ready.")
+        except Exception as e:
+            print("IMU init failed, continuing without balance:", e)
+    elif USE_IMU:
+        print("IMU (0x4B) not on the bus - balance disabled.")
+
+    # --- dual OLED face (optional) ---
+    from display import DisplayManager
+    display = DisplayManager(state_fn=display_state, i2c=i2c)
+    display.start()
+    if display.ok:
+        print("OLED face ready (0x3C).")
+
+    # start from a known, centered pose
+    center_all()
+
+
+# ============================================================
+#  COMMAND LOOP
+# ============================================================
+def set_pose(name):
+    """Record the current pose name and make the OLED eyes happy for a moment."""
+    global current_pose
+    current_pose = name
+    if display:
+        display.cheer()
+
+
+COMMANDS = {
+    "stand": stand_up,
+    "sit": sit_down,
+    "forward": forward_pose,
+    "stay": stay,
+    "center": center_all,
+    "test": test_all,
+    "balance": balance_loop,
+}
+
+def command_loop():
+    print("\nReady. Commands:", " / ".join(COMMANDS.keys()), "/ quit")
+    while True:
+        try:
+            cmd = input("robodog> ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if cmd in ("quit", "exit", "q"):
+            break
+        if cmd == "":
+            continue
+        action = COMMANDS.get(cmd)
+        if action:
+            set_pose(cmd)
+            action()
+        else:
+            print(f"? unknown: '{cmd}'  (try: {', '.join(COMMANDS.keys())})")
+    print("bye")
+
+
+if __name__ == "__main__":
+    setup()
+    command_loop()

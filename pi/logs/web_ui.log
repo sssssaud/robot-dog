@@ -1,0 +1,38 @@
+/home/senpai/robodog/web_ui.py:202: DeprecationWarning: 
+        on_event is deprecated, use lifespan event handlers instead.
+
+        Read more about it in the
+        [FastAPI docs for Lifespan Events](https://fastapi.tiangolo.com/advanced/events/).
+        
+  @app.on_event("startup")
+INFO:     Started server process [1141]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+I2C devices found: ['0x28', '0x40', '0x70']
+PCA9685 detected.
+IMU (BNO080) ready.
+No OLED responded (expected 0x3C / 0x3D). Check wiring/power.
+-> startup centering skipped (nothing moved)
+-> synced 0/12 channels from the PCA9685: -- -- -- -- -- -- -- -- -- -- -- --
+🐾  RoboDog Web UI [HARDWARE] → http://0.0.0.0:8000
+INFO:     127.0.0.1:52138 - "GET /twin HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41906 - "GET /twin HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41902 - "GET /static/GLTFLoader.js HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41906 - "GET /static/three.module.js HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41908 - "GET /static/OrbitControls.js HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41906 - "GET /static/BufferGeometryUtils.js HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41902 - "GET /cal HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41924 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     <lan-ip>:41906 - "GET /static/robodog.glb HTTP/1.1" 200 OK
+INFO:     <lan-ip>:41902 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     Shutting down
+INFO:     connection closed
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1141]
+
+-> SIGTERM: parking before exit
+-> synced 3/12 channels from the PCA9685: -- -- -- 84 47 52 -- -- -- -- -- --
+-> parked (body down). Safe to cut power.

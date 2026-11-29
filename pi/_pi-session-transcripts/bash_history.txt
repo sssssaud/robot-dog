@@ -1,0 +1,322 @@
+rfkill 
+rfkill --help
+rfkill unblock wlan
+rfkill 
+nmcli device wifi connect 
+nmcli device wifi rescan
+nmcli device wifi 
+nmcli device wifi list
+nmcli device 
+rfkill 
+sudo systemctl start networkmanager
+sudo systemctl start NetworkManager
+nmcli device 
+nmcli device wifi 
+nmcli device wifi on
+nmcli device 
+nmcli device up wlan0 
+nmcli radio wifi on 
+nmcli device
+nmcli device wifi list 
+nmcli device wifi connect RH-2.4G-DC2630 
+nmcli device wifi connect RH-2.4G-DC2630 --ask
+apt update
+sudo bash
+sudo systemctl enable --now code-server@USER
+sudo systemctl enable --now code-server@$USER
+clear
+apt install btop
+sudo apt install btop
+btop
+clear
+apt install 
+ls
+clea
+clear
+nano .config/code-server/config.yaml 
+sshd
+sudo systemctl status sshd
+clear
+pwd
+clear
+pwd
+clear
+fastfetch 
+clear
+pwd
+clear
+exit
+clear
+ifconfig
+pwd
+clear
+reboot
+sudo systemctl disable code-server@USER
+ping google.com
+sudo nmcli device wifi connect "liyue_qixing" password "9503458883"
+clear
+nmcli device wifi rescan 
+nmcli device wifi list
+nmcli device wifi rescan 
+nmcli device wifi
+nmcli device wifi connect liyue_qixing 
+nmcli device wifi connect liyue_qixing --ask
+ping 8.8.8.8
+apt update
+pwd
+clear
+fastfetch 
+pwd
+clear
+reset
+fastfetch 
+nmcli device wifi rescan 
+nmcli device wifi connect YaoYao --ask
+nmcli device wifi rescan 
+nmcli device wifi connect KeqingX 
+nmcli device wifi connect KeqingX --ask
+exit
+poweroff
+clear
+cat .config/code-server/
+cat .config/code-server/config.yaml 
+cd /
+cd etc/
+ls
+cat hostname 
+nvim hostname 
+sudo nano hostname 
+clear
+exit
+btop
+reset
+exit
+nmcli device wifi connect liyue_qixing 
+sudo nmcli device wifi connect liyue_qixing 
+apt install kitty
+sudo apt install kitty
+clear
+btop
+curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up --auth-key=tskey-auth-kHhH1otzem11CNTRL-iVvMNyfW2r4VYYTEyiCaq4cEkabJBr7f
+sudo tailscale up
+ping electro
+ping raspberrypi
+ping dendro
+poweroff
+sudo poweroff
+uv run web_ui.py 
+apt update
+btop
+clear
+uv run main.py 
+uv add adafruit-circuitpython-servokit adafruit-circuitpython-bno08x
+uv run main.py 
+claude --help
+uv run main.py 
+uv run web_ui.py 
+uv run web_ui.py test
+apt 
+clear
+curl -fsSL https://claude.ai/install.sh | bash
+claude 
+clear
+claude 
+clear
+git init .
+sudo apt install git 
+git init . 
+git config --global init.defaultBranch main
+git init . 
+git add .
+rm -rf .git
+ls
+clear
+git init .
+nvim .gitignore 
+git add . 
+git commit 
+git config --global user.email "senpai@gmail.com"
+git config --global user.name "Senpai" 
+git commit
+git add .
+git commit -m "initial commit"
+clear
+neofe
+clear
+fastfetch 
+clear
+cd 
+clear
+claude --resum
+claude --resume
+poweroff
+sudo poweroff
+btop
+cd robodog/
+ls
+cd src/images/
+ls
+du -sh 
+apt install chafa
+sudo apt install chafa
+chafa image.png 
+clear
+clear
+echo "__pycache__" >> .gitignore 
+git add .
+git commit -m "added: display code"
+poweroff
+sudo poweroff
+claude --sessions
+claude --resume 
+clear
+ks
+ls
+cd robodog/
+ls
+uv run web_ui.py 
+v run web_ui.py     
+uv run web_ui.py 
+clear
+sudo nano /boot/firmware/config.txt
+sudo nvim /boot/firmware/config.txt
+sudo apt install neovi m
+sudo apt install neovim
+sudo nvim /boot/firmware/config.txt
+sudo nano /boot/firmware/config.txt
+reboot 
+sudo reboot 
+poweroff
+sudo poweroff
+uv run web_ui.py 
+uv run web_ui.py --test
+uv run display.py 
+uv run display.py --mode cute
+uv run display.py --boot
+uv run display.py --boot --demo
+uv run python display.py --cycle --demo   
+uv run python display.py --expr sparkle
+cd git
+ls
+cd robodog/
+ls
+uv run display.py 
+clear
+ip addr 
+ifconfig
+uv run display.py --boot ldr
+uv run display.py --
+uv run display.py --expr happu
+uv run display.py --expr happy
+uv run display.py --expr love
+uv run display.py --boot ldr
+uv run display.py 
+uv run display.py --
+uv run display.py --stats
+uv run web_ui.py 
+uv run main.py 
+history | grep nano
+sudo nano /boot/firmware/config.txt 
+sudo reboot 
+uv run display.py 
+uv run display.py --boot ldr
+uv run web_ui.py 
+uv run web_ui.py --help
+uv run calibrate.py 
+uv run web_ui.py 
+uv run calibrate.py 
+clear
+sudo poweroff
+uv run stand.py 
+uv run web_ui.py 
+poweroff
+sudo poweroff
+cd ~/.config/code-server/
+ls
+cat config.yaml 
+sudo bash
+cd 
+cd robodog/
+ls
+uv run calibrate.py 
+clear
+exit
+clear
+sudo bash
+exit
+ifconfig
+cd ~/robodog
+./.venv/bin/python -u web_ui.py
+cd ~/robodog && ./.venv/bin/python console.py
+python3 web_ui.py
+ls
+web_ui.py.pre-twin
+python3 web_ui.py.pre-twin
+sudo shutdown
+sudo shoutdown -f
+sudo shoutdown 
+sudo shutdown
+sudo shutdown now
+cd ~/robodog && ./.venv/bin/python console.py
+ssh senpai@<lan-ip>
+clear
+cd robodog && ./.venv/bin/python wiggle.py
+touch /tmp/robodog_estop
+cd robodog && ./.venv/bin/python wiggle.py
+ls
+home.py
+python trim.py
+python3 trim.py
+python3 estop.py --clear
+python3 trim.py
+reboot
+ls
+sudo shutdown
+sudo shutdown noe
+sudo shutdown now
+python3 home.py
+python3 trim.py
+cd robodog && ./.venv/bin/python wiggle.py
+python3 home.py
+sudo shutdown now
+python3 home.py
+cd robodog && ./.venv/bin/python wiggle.py
+ls
+cd robodog && ./.venv/bin/python wiggle.py
+python3 home.py
+sudo shutdown now
+ls
+sudo shutdown now
+sudo rebbot now
+sudo reboot now
+cd robodog && ./.venv/bin/python bus.py
+ls
+sudo shutdown now
+cd robodog && ./.venv/bin/python bus.py
+python3 home.py
+sudo shutdown now
+cd robodog && python3 bus.py --all
+sudo shoutdown now
+sudo shutdown now
+ls
+uv run i2c_scan.py 
+clear
+sudo raspi-config 
+uv run i2c_scan.py 
+clear
+uv run i2c_scan.py 
+sudo reboot 
+uv run i2c_scan.py 
+sudo shutdown now
+uv run i2c_scan.py 
+python3 trim.py 8
+uv run calibrate.py 
+uv run i2c_scan.py 
+sudo reboot now
+uv run i2c_scan.py 
+ls
+cd robodog
+uv run i2c_scan.py 
+sudo shutdown now
+systemctl list-units --type=service --state=running | grep -i "robo\|calib\|servo"
+sudo shutdown now

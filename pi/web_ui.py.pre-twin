@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""
+web_ui.py  –  Kawaii web control panel for RoboDog
+
+Run (normal):  uv run web_ui.py
+Run (test):    uv run web_ui.py test   ← skips hardware, uses mock data
+Opens:         http://<pi-ip>:8000
+
+Extra deps:    uv add 'fastapi' 'uvicorn[standard]'
+"""
+
+import asyncio
+import math
+import sys
+import time
+import threading
+from pathlib import Path
+from typing import Set
+
+try:
+    from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+    from fastapi.responses import FileResponse
+    import uvicorn
+except ImportError:
+    raise SystemExit("Run: uv add 'fastapi' 'uvicorn[standard]'")
+
+TEST_MODE = "test" in sys.argv[1:]
+TEMPLATES  = Path(__file__).parent / "templates"
+
+
+# ── Hardware or mock ──────────────────────────────────────────────────────────
+if TEST_MODE:
+    print("🧪  TEST MODE — no hardware attached, using mock dog")
+
+    from display import DisplayManager
+
+    class _Dog:
+        current_angle: list = [90] * 12
+        imu_ready: bool = False
+        current_pose: str = "idle"
+        display = DisplayManager(state_fn=lambda: {})  # mode only; never .start()ed
+
+        @staticmethod
+        def read_roll_pitch():
+            return None                           # test mode fakes IMU in the loop
+
+        @staticmethod
+        def set_pose(name: str) -> None:
+            _Dog.current_pose = name
+            _Dog.display.cheer()
+
+        @staticmethod
+        def set_servo(ch: int, angle: int) -> None:
+            _Dog.current_angle[ch] = max(0, min(180, angle))
+
+        @staticmethod
+        def _animate(target: list, steps: int = 30, delay: float = 0.035) -> None:
+            start = list(_Dog.current_angle)
+            for s in range(1, steps + 1):
+                t = s / steps
+                for i in range(12):
+                    _Dog.current_angle[i] = int(start[i] + (target[i] - start[i]) * t)
+                time.sleep(delay)
+
+        @staticmethod
+        def stand_up() -> None:
+            _Dog._animate([90] * 12)
+
+        @staticmethod
+        def sit_down() -> None:
+            t = [90] * 12
+            t[1], t[4] = 80, 80      # front uppers
+            t[7], t[10] = 140, 140   # back uppers
+            _Dog._animate(t)
+
+        @staticmethod
+        def move_to_pose(target: list, duration_s: float = 2.0, steps: int = 60) -> None:
+            _Dog._animate(target, steps=steps, delay=duration_s / steps)
+
+        @staticmethod
+        def _gait(direction: int = +1, turn: bool = False, steps: int = 2) -> None:
+            import gait
+            gait.walk(_Dog, steps, direction, turn, settle=0.5, log=lambda *a: None)
+
+        @staticmethod
+        def walk_forward() -> None: _Dog._gait(+1)
+
+        @staticmethod
+        def walk_back() -> None: _Dog._gait(-1)
+
+        @staticmethod
+        def turn_left() -> None: _Dog._gait(+1, turn=True)
+
+        @staticmethod
+        def turn_right() -> None: _Dog._gait(-1, turn=True)
+
+        @staticmethod
+        def forward_pose() -> None:
+            t = [90] * 12
+            t[0] = t[3] = t[6] = t[9] = 110
+            _Dog._animate(t)
+
+        @staticmethod
+        def stay() -> None:
+            pass
+
+        @staticmethod
+        def center_all() -> None:
+            _Dog._animate([90] * 12)
+
+        @staticmethod
+        def test_all() -> None:
+            for ch in range(12):
+                for a in list(range(90, 181, 4)) + list(range(180, -1, -4)) + list(range(0, 91, 4)):
+                    _Dog.current_angle[ch] = a
+                    time.sleep(0.008)
+                _Dog.current_angle[ch] = 90
+
+        @staticmethod
+        def balance_loop() -> None:
+            pass  # no-op in test mode
+
+    dog = _Dog()
+
+else:
+    import main as dog
+    dog.setup()
+
+
+# ── FastAPI app ───────────────────────────────────────────────────────────────
+app = FastAPI(title="RoboDog")
+_clients: Set[WebSocket] = set()
+
+
+async def _broadcast(msg: dict) -> None:
+    dead = set()
+    for ws in _clients:
+        try:
+            await ws.send_json(msg)
+        except Exception:
+            dead.add(ws)
+    _clients.difference_update(dead)
+
+
+async def _telemetry_loop() -> None:
+    t0 = asyncio.get_event_loop().time()
+    while True:
+        imu = None
+        if TEST_MODE:
+            t = asyncio.get_event_loop().time() - t0
+            imu = {
+                "roll":  round(math.sin(t * 0.4) * 20, 1),
+                "pitch": round(math.cos(t * 0.25) * 12, 1),
+            }
+        else:
+            rp = dog.read_roll_pitch()
+            if rp:
+                imu = {"roll": round(rp[0], 1), "pitch": round(rp[1], 1)}
+
+        await _broadcast({
+            "type":     "status",
+            "angles":   list(dog.current_angle),
+            "imu":      imu,
+            "testMode": TEST_MODE,
+        })
+        await asyncio.sleep(0.05)
+
+
+@app.on_event("startup")
+async def _startup() -> None:
+    asyncio.create_task(_telemetry_loop())
+
+
+@app.websocket("/ws")
+async def _ws(ws: WebSocket) -> None:
+    await ws.accept()
+    _clients.add(ws)
+    try:
+        while True:
+            msg = await ws.receive_json()
+            _dispatch(msg)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        _clients.discard(ws)
+
+
+_CMDS = {
+    "walk":    dog.walk_forward,
+    "back":    dog.walk_back,
+    "turnl":   dog.turn_left,
+    "turnr":   dog.turn_right,
+    "stand":   dog.stand_up,
+    "sit":     dog.sit_down,
+    "forward": dog.forward_pose,
+    "stay":    dog.stay,
+    "center":  dog.center_all,
+    "test":    dog.test_all,
+    "balance": dog.balance_loop,
+}
+
+
+def _dispatch(msg: dict) -> None:
+    kind = msg.get("type")
+    if kind == "servo":
+        ch, angle = int(msg["channel"]), int(msg["angle"])
+        dog.set_servo(ch, angle)
+        dog.current_angle[ch] = angle
+    elif kind == "command":
+        cmd = msg.get("cmd", "")
+        fn = _CMDS.get(cmd)
+        if fn:
+            if hasattr(dog, "set_pose"):
+                dog.set_pose(cmd)         # update OLED pose name + happy eyes
+            threading.Thread(target=fn, daemon=True).start()
+    elif kind == "display":
+        disp = getattr(dog, "display", None)
+        if disp:
+            mode = msg.get("mode")
+            disp.set_mode(mode) if mode else disp.toggle()
+
+
+@app.get("/")
+async def _index() -> FileResponse:
+    return FileResponse(TEMPLATES / "index.html")
+
+
+if __name__ == "__main__":
+    mode = "TEST" if TEST_MODE else "HARDWARE"
+    print(f"🐾  RoboDog Web UI [{mode}] → http://0.0.0.0:8000")
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")
