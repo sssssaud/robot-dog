@@ -287,8 +287,8 @@ Cost: 60 I2C reads/s instead of 20 at the 20 Hz balance rate. Reads have never a
 dropped — 0 misses in 600+ samples — so the median never falls back to averaging two.
 
 ### Also settled
-- Ethernet cable physically pulled and verified: `eth0` gone, wlan0 (192.168.1.34) and
-  Tailscale (100.124.57.13) both up, routes clean.
+- Ethernet cable physically pulled and verified: `eth0` gone, wlan0 (<lan-ip>) and
+  Tailscale (<tailscale-ip>) both up, routes clean.
 - The chip is a **BNO055 at 0x28**. `main.py` prints "BNO080" — a wrong label, harmless.
 
 ### Open

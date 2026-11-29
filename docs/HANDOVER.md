@@ -42,8 +42,8 @@ belt, or a wrong number in a model. **Before you debug code, prove the hardware.
 | Hip positions | ±91.7 mm fore-aft, ±53.55 mm lateral |
 | Power (servos) | Bench PSU, **6.0 V**, current knob at MAXIMUM |
 | Power (Pi) | Its own USB-C supply — see Section 5.1, this mattered enormously |
-| Network | Wi-Fi `GNXS-2.4G-85AB00`; Tailscale `100.124.57.13`, hostname `robodawg` |
-| SSH | `ssh senpai@100.124.57.13` |
+| Network | Wi-Fi `<home-wifi-ssid>`; Tailscale `<tailscale-ip>`, hostname `robodawg` |
+| SSH | `ssh senpai@<tailscale-ip>` |
 
 ### Servo channel map and calibration
 
@@ -92,7 +92,7 @@ centres to the 170 mm stance is therefore a *descent*, not a climb.
 ## 3. HOW TO RUN IT
 
 ```bash
-ssh senpai@100.124.57.13
+ssh senpai@<tailscale-ip>
 cd ~/robodog
 
 # always check these two first
